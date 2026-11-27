@@ -1,0 +1,323 @@
+// Profil ekranı, avatar seçimi, ad dəyişmə, giriş/çıxış, hesabın silinməsi, toqquşma pəncərəsi
+import { ICON, AVATAR_IDS, avatarHTML, GOOGLE_G, CLOUD_ICON } from './icons.js';
+import { t, fmt } from './i18n.js';
+import { progress } from './progress.js';
+import { audio } from './audio.js';
+import { haptics } from './haptics.js';
+import { cloud } from './services/cloud-sync.js';
+import { AuthError } from './services/auth.js';
+import { validateName, NAME_MAX } from './names.js';
+import { $, el, tap, esc } from './dom.js';
+
+function ago(ts) {
+  if (!ts) return '';
+  const s = Math.max(0, (Date.now() - ts) / 1000);
+  if (s < 60) return t('justNow');
+  if (s < 3600) return t('minAgo', { n: Math.floor(s / 60) });
+  if (s < 86400) return t('hourAgo', { n: Math.floor(s / 3600) });
+  return t('dayAgo', { n: Math.floor(s / 86400) });
+}
+
+function syncText() {
+  switch (cloud.status) {
+    case 'syncing':
+      return t('syncing');
+    case 'offline':
+      return t('syncOffline');
+    case 'error':
+      return t('syncError');
+    case 'expired':
+      return t('syncExpired');
+    case 'synced':
+      return t('syncOk', { t: ago(cloud.lastSync) });
+    default:
+      return cloud.lastSync ? t('syncOk', { t: ago(cloud.lastSync) }) : t('syncing');
+  }
+}
+
+function photo() {
+  return progress.account ? progress.account.photo : '';
+}
+
+const methods = {
+  // ─── Ana menyudakı profil düyməsi ───
+  profileChipHTML() {
+    const pct = Math.min(100, (progress.xp / progress.xpNeed) * 100);
+    const name = progress.name || t('guest');
+    const dot = progress.isGuest ? '' : `<i class="sync-dot s-${cloud.status}"></i>`;
+    return `<button class="profile-chip" id="btnProfile" aria-label="${esc(t('profile'))}">
+      ${avatarHTML(progress.avatar, photo(), 'sm')}${dot}
+      <span class="pc-info"><b>${esc(name)}</b><span class="pc-lvl"><em>${t('levelShort', { n: progress.level })}</em><span class="xp"><i style="width:${pct}%"></i></span></span></span>
+    </button>`;
+  },
+
+  updateSyncStatus() {
+    const d = document.querySelector('.profile-chip .sync-dot');
+    if (d) d.className = `sync-dot s-${cloud.status}`;
+    const line = document.querySelector('.pf .sync-line');
+    if (line) {
+      line.textContent = syncText();
+      line.className = `sync-line s-${cloud.status}`;
+    }
+    if (cloud.status === 'expired' && this._profileBody) this._renderProfile();
+  },
+
+  // ─── Profil ───
+  openProfile() {
+    const body = el(`<div class="pf"></div>`);
+    this._profileBody = body;
+    this._renderProfile();
+    const offP = progress.on((type) => {
+      if (['profile', 'account', 'coins', 'cloud', 'synced'].includes(type)) this._renderProfile();
+    });
+    this.modal({
+      title: t('profile'),
+      body,
+      cls: 'profile-modal',
+      onClose: () => {
+        offP();
+        this._profileBody = null;
+      },
+    });
+  },
+
+  _renderProfile() {
+    const body = this._profileBody;
+    if (!body) return;
+    const guest = progress.isGuest;
+    const acc = progress.account || {};
+    const st = progress.stats;
+    const pct = Math.min(100, (progress.xp / progress.xpNeed) * 100);
+    const expired = !guest && cloud.status === 'expired';
+    body.innerHTML = `
+      <div class="pf-head">
+        <button class="pf-avatar" aria-label="${esc(t('chooseAvatar'))}">${avatarHTML(progress.avatar, photo(), 'lg')}<i class="pf-badge">${ICON.edit}</i></button>
+        <button class="pf-name"><b>${esc(progress.name || t('guest'))}</b><i>${ICON.edit}</i></button>
+        <div class="pf-level">
+          <span class="lvl-star">${ICON.star}</span>
+          <div class="pf-lv-info"><b>${t('level', { n: progress.level })}</b><div class="xp"><i style="width:${pct}%"></i></div>
+          <small>${t('xpLabel', { a: fmt(progress.xp), b: fmt(progress.xpNeed) })}</small></div>
+        </div>
+      </div>
+      <div class="pf-account ${guest ? 'guest' : ''}">
+        ${
+          guest
+            ? `<p class="pf-note">${t('guestNote')}</p><p class="pf-why">${t('signInWhy')}</p>
+               <button class="btn-google" data-act="signin">${GOOGLE_G}<span>${t('signInGoogle')}</span></button>`
+            : `<div class="pf-acc-row"><span class="pf-cloud">${CLOUD_ICON}</span><div class="pf-acc-txt"><b>${esc(acc.email || acc.name || '')}</b>
+               <small class="sync-line s-${cloud.status}">${syncText()}</small></div></div>
+               ${expired ? `<button class="btn-google" data-act="signin">${GOOGLE_G}<span>${t('signInGoogle')}</span></button>` : ''}
+               <button class="btn ghost" data-act="signout">${ICON.home}<span>${t('signOut')}</span></button>`
+        }
+      </div>
+      <div class="pf-stats">
+        <div class="st"><span>${t('st_best')}</span><b>${fmt(progress.best)}</b></div>
+        <div class="st"><span>${t('st_games')}</span><b>${fmt(st.games)}</b></div>
+        <div class="st"><span>${t('st_lines')}</span><b>${fmt(st.lines)}</b></div>
+        <div class="st"><span>${t('st_combo')}</span><b>x${st.bestCombo || 0}</b></div>
+      </div>
+      <button class="btn secondary" data-act="stats">${ICON.stats}<span>${t('allStats')}</span></button>
+      ${guest ? '' : `<button class="btn danger-ghost" data-act="delete">${ICON.trash}<span>${t('deleteAccount')}</span></button>`}
+    `;
+    tap($('.pf-avatar', body), () => this.openAvatarPicker());
+    tap($('.pf-name', body), () => this.openNameEdit());
+    body.querySelectorAll('[data-act]').forEach((b) =>
+      tap(b, () => {
+        const a = b.dataset.act;
+        if (a === 'signin') this.doSignIn(b);
+        else if (a === 'signout') this.doSignOut();
+        else if (a === 'delete') this.doDelete();
+        else if (a === 'stats') this.openStats();
+      })
+    );
+  },
+
+  // ─── Avatar seçimi ───
+  openAvatarPicker() {
+    const cur = progress.avatar || 'a0';
+    const items = [];
+    if (photo()) items.push({ id: 'g', html: avatarHTML('g', photo(), 'md'), label: t('googlePhoto') });
+    for (const id of AVATAR_IDS) items.push({ id, html: avatarHTML(id, '', 'md') });
+    const body = el(`<div class="av-grid">${items
+      .map((it) => `<button class="av-item ${it.id === cur ? 'sel' : ''}" data-id="${it.id}" aria-label="${esc(it.label || it.id)}">${it.html}</button>`)
+      .join('')}</div>`);
+    const wrap = this.modal({ title: t('chooseAvatar'), body, cls: 'small' });
+    body.querySelectorAll('.av-item').forEach((b) =>
+      tap(b, () => {
+        progress.setAvatar(b.dataset.id);
+        haptics.medium();
+        this.closeModal(wrap);
+        this.renderHome();
+      })
+    );
+  },
+
+  // ─── Ad ───
+  openNameEdit() {
+    const body = el(`<div class="name-edit">
+      <input class="name-input" type="text" maxlength="${NAME_MAX + 4}" autocomplete="nickname" spellcheck="false" placeholder="${esc(t('namePlaceholder'))}">
+      <p class="name-err"></p></div>`);
+    const input = $('input', body);
+    input.value = progress.name || '';
+    const err = $('.name-err', body);
+    const save = () => {
+      const r = validateName(input.value);
+      if (!r.ok) {
+        err.textContent = r.reason === 'length' ? t('nameLength') : r.reason === 'chars' ? t('nameChars') : t('nameBad');
+        input.classList.remove('shake');
+        void input.offsetWidth;
+        input.classList.add('shake');
+        haptics.light();
+        return false;
+      }
+      progress.setName(r.value);
+      this.renderHome();
+      return true;
+    };
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && save()) this.closeModal(wrap);
+    });
+    input.addEventListener('input', () => (err.textContent = ''));
+    const wrap = this.modal({
+      title: t('editName'),
+      body,
+      cls: 'small',
+      buttons: [
+        { label: t('save'), cls: 'primary', onClick: save },
+        { label: t('cancel'), cls: 'ghost' },
+      ],
+    });
+    setTimeout(() => input.focus(), 300);
+  },
+
+  // ─── Giriş ───
+  async doSignIn(btn) {
+    if (this._signingIn) return;
+    this._signingIn = true;
+    if (btn) btn.classList.add('busy');
+    try {
+      const r = await cloud.signIn();
+      if (r) {
+        audio.reward();
+        haptics.success();
+        this.toast(t('welcome', { name: esc(progress.name || '') }), 'check');
+        this.renderHome();
+        this._renderProfile();
+      }
+    } catch (e) {
+      const kind = e instanceof AuthError ? e.kind : 'failed';
+      if (kind !== 'cancelled') {
+        console.warn('signin', e && (e.cause || e));
+        this.toast(kind === 'network' ? t('netError') : kind === 'unavailable' ? t('signInUnavailable') : t('signInError'));
+      }
+    } finally {
+      this._signingIn = false;
+      if (btn) btn.classList.remove('busy');
+    }
+  },
+
+  async doSignOut() {
+    this.confirm(t('signOutConfirm'), async () => {
+      const r = await cloud.signOut();
+      if (r.unsynced) {
+        setTimeout(
+          () =>
+            this.confirm(t('signOutUnsynced'), async () => {
+              await cloud.signOut({ force: true });
+              this._afterSignOut(t('signedOut'));
+            }),
+          240
+        );
+        return;
+      }
+      this._afterSignOut(t('signedOut'));
+    });
+  },
+
+  _afterSignOut(msg) {
+    while (this.hasModal()) this.closeModal();
+    this.toast(msg);
+    this.renderHome();
+    this.updateCoins();
+    this.updateBoosters();
+  },
+
+  async doDelete() {
+    this.confirm(t('deleteConfirm1'), () =>
+      setTimeout(
+        () =>
+          this.confirm(t('deleteConfirm2'), async () => {
+            this.toast(t('deleting'));
+            try {
+              await cloud.deleteAccount();
+              this._afterSignOut(t('deleted'));
+            } catch (e) {
+              const kind = e instanceof AuthError ? e.kind : 'failed';
+              if (kind === 'cancelled') return;
+              console.warn('delete', e && (e.cause || e));
+              this.toast(kind === 'network' ? t('netError') : t('deleteFailed'));
+            }
+          }),
+        240
+      )
+    );
+  },
+
+  // ─── Qonaq ↔ hesab toqquşması ───
+  askConflict(local, remote) {
+    return new Promise((resolve) => {
+      const card = (title, s) => `<div class="cf-card"><h4>${title}</h4>
+        <div><span>${t('levelShort', { n: s.level })}</span></div>
+        <div>${ICON.crown}<b>${fmt(s.best)}</b></div>
+        <div>${ICON.gem}<b>${fmt(s.coins)}</b></div>
+        <div><span>${t('games')}</span><b>${fmt(s.games)}</b></div></div>`;
+      const body = el(`<div class="cf">
+        <p class="cf-text">${t('conflictText')}</p>
+        <div class="cf-cards">${card(t('thisDevice'), local)}${card(t('account'), remote)}</div>
+        <div class="cf-opts">
+          <button class="cf-opt" data-m="account"><b>${t('keepAccount')}</b><small>${t('accountNote')}</small></button>
+          <button class="cf-opt" data-m="device"><b>${t('keepDevice')}</b><small>${t('deviceNote')}</small></button>
+          <button class="cf-opt merge" data-m="merge"><b>${t('mergeBoth')}</b><small>${t('mergeNote')}</small></button>
+        </div></div>`);
+      let done = false;
+      const finish = (v) => {
+        if (done) return;
+        done = true;
+        resolve(v);
+      };
+      const wrap = this.modal({
+        title: t('conflictTitle'),
+        body,
+        cls: 'conflict-modal',
+        dismissable: false,
+        buttons: [{ label: t('cancel'), cls: 'ghost', onClick: () => (finish(null), true) }],
+      });
+      body.querySelectorAll('.cf-opt').forEach((b) =>
+        tap(b, () => {
+          finish(b.dataset.m);
+          this.closeModal(wrap);
+        })
+      );
+    });
+  },
+
+  // ─── Yumşaq giriş təklifi (3-cü oyundan sonra bir dəfə) ───
+  maybePromptSignIn() {
+    if (!progress.isGuest || progress.meta.promptShown || progress.stats.games < 3 || this.hasModal()) return;
+    progress.setMeta('promptShown', true);
+    const body = el(`<div class="prompt">
+      <div class="prompt-ic">${CLOUD_ICON}</div>
+      <p>${t('promptText')}</p>
+      <button class="btn-google" data-act="signin">${GOOGLE_G}<span>${t('signInGoogle')}</span></button>
+    </div>`);
+    const wrap = this.modal({ title: t('promptTitle'), body, cls: 'small', buttons: [{ label: t('later'), cls: 'ghost' }] });
+    tap($('[data-act="signin"]', body), async (e) => {
+      await this.doSignIn(e.currentTarget);
+      if (!progress.isGuest) this.closeModal(wrap);
+    });
+  },
+};
+
+export function installProfileUI(UI) {
+  Object.assign(UI.prototype, methods);
+}

@@ -1,54 +1,29 @@
-// Proqres: kristallar, səviyyə, gündəlik hədiyyələr, tapşırıqlar, statistika, ayarlar
+// Proqres: kristallar, səviyyə, gündəlik hədiyyələr, tapşırıqlar, statistika, ayarlar.
+// Model (profile-model.js) + localStorage + hadisələr. Bulud sinxronu bu sinfin
+// "changed" hadisəsini dinləyir (services/cloud-sync.js) — oyun heç vaxt gözləmir.
 import { storage } from './storage.js';
-import { DAILY_REWARDS, MISSION_TEMPLATES, xpForLevel, THEMES } from './config.js';
-import { mulberry32 } from './generator.js';
+import { THEMES } from './config.js';
+import { ProfileModel, freshState, migrateV1, sanitizeState, todayKey } from './profile-model.js';
+import { emptyReplica, newReplicaId, sanitizeReplica } from './sync-merge.js';
 
-const KEY = 'prizma.profile.v1';
+const KEY_V1 = 'prizma.profile.v1';
+const KEY = 'prizma.profile.v2';
 
-function todayKey(d = new Date()) {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-function dayDiff(a, b) {
-  const pa = new Date(a + 'T00:00:00');
-  const pb = new Date(b + 'T00:00:00');
-  return Math.round((pb - pa) / 86400000);
-}
-
-function defaults() {
-  return {
-    coins: 150,
-    xp: 0,
-    level: 1,
-    best: 0,
-    boosters: { undo: 2, bomb: 1, refresh: 2 },
-    themes: ['prism'],
-    theme: 'prism',
-    settings: { sfx: true, music: true, vibration: true, lang: null, reducedMotion: false },
-    stats: { games: 0, totalScore: 0, lines: 0, bestCombo: 0, perfect: 0, blocks: 0, time: 0, maxLines: 0 },
-    daily: { last: null, streak: 0, claimedToday: null },
-    missions: { day: null, list: [] },
-    tutorialDone: false,
-    freeReviveDay: null,
-    created: Date.now(),
-  };
-}
-
-function merge(base, saved) {
-  if (!saved || typeof saved !== 'object') return base;
-  for (const k of Object.keys(base)) {
-    if (saved[k] === undefined) continue;
-    if (base[k] && typeof base[k] === 'object' && !Array.isArray(base[k])) base[k] = merge(base[k], saved[k]);
-    else base[k] = saved[k];
-  }
-  return base;
+function loadState() {
+  const v2 = sanitizeState(storage.get(KEY));
+  if (v2) return v2;
+  const v1 = storage.get(KEY_V1);
+  if (v1 && typeof v1 === 'object') return migrateV1(v1);
+  return freshState();
 }
 
 class Progress {
   constructor() {
-    this.p = merge(defaults(), storage.get(KEY));
+    this.m = new ProfileModel(loadState());
     this.listeners = new Set();
     this._saveT = 0;
-    this.ensureMissions();
+    this.m.ensureMissions();
+    this.save(true);
   }
 
   on(fn) {
@@ -57,224 +32,325 @@ class Progress {
   }
 
   emit(type, data) {
-    for (const fn of this.listeners) fn(type, data);
+    for (const fn of this.listeners) {
+      try {
+        fn(type, data);
+      } catch (e) {
+        console.error(e);
+      }
+    }
   }
 
   save(now = false) {
     clearTimeout(this._saveT);
-    if (now) storage.set(KEY, this.p);
-    else this._saveT = setTimeout(() => storage.set(KEY, this.p), 250);
+    if (now) storage.set(KEY, this.m.s);
+    else this._saveT = setTimeout(() => storage.set(KEY, this.m.s), 250);
   }
 
-  reset() {
-    const lang = this.p.settings.lang;
-    this.p = defaults();
-    this.p.settings.lang = lang;
-    this.ensureMissions();
-    this.save(true);
-    this.emit('coins');
+  // Sinxronlanan məlumat dəyişdi
+  _touch(...types) {
+    this.save();
+    for (const t of types) this.emit(t);
+    this.emit('changed');
+  }
+
+  get s() {
+    return this.m.s;
   }
 
   get settings() {
-    return this.p.settings;
+    return this.m.s.settings;
+  }
+
+  // ─── Hesab ───
+  get isGuest() {
+    return !this.m.s.owner;
+  }
+  get owner() {
+    return this.m.s.owner;
+  }
+  get account() {
+    return this.m.s.account;
+  }
+  get meta() {
+    return this.m.s.meta;
+  }
+  setMeta(k, v) {
+    this.m.s.meta[k] = v;
+    this.save();
+  }
+
+  // Proqresi sıfırla. Hesab varsa, yeni "epoxa" başlayır və bulud da sıfırlanır.
+  reset() {
+    const s = this.m.s;
+    const next = freshState(s.settings);
+    if (s.owner) {
+      next.owner = s.owner;
+      next.account = s.account;
+      next.epoch = s.epoch + 1;
+      next.me = emptyReplica(next.epoch);
+      next.meta.needsOverwrite = true;
+    }
+    next.meta.promptShown = s.meta.promptShown;
+    this._replace(next);
+    this.emit('reset');
+  }
+
+  _replace(state) {
+    this.m = new ProfileModel(state);
+    this.m.ensureMissions();
+    this.save(true);
+    for (const t of ['coins', 'boosters', 'theme', 'profile', 'account']) this.emit(t);
+    this.emit('changed');
   }
 
   // ─── Kristallar ───
   get coins() {
-    return this.p.coins;
+    return this.m.coins;
   }
   addCoins(n) {
-    this.p.coins = Math.max(0, this.p.coins + Math.round(n));
-    this.save();
-    this.emit('coins', n);
+    if (n <= 0) return;
+    this.m.addCoins(n);
+    this._touch('coins');
   }
   spend(n) {
-    if (this.p.coins < n) return false;
-    this.p.coins -= n;
-    this.save();
-    this.emit('coins', -n);
+    if (!this.m.spend(n)) return false;
+    this._touch('coins');
     return true;
   }
 
   // ─── Gücləndiricilər ───
   booster(id) {
-    return this.p.boosters[id] || 0;
+    return this.m.booster(id);
   }
   addBooster(id, n = 1) {
-    this.p.boosters[id] = (this.p.boosters[id] || 0) + n;
-    this.save();
-    this.emit('boosters');
+    this.m.addBooster(id, n);
+    this._touch('boosters');
   }
   useBooster(id) {
-    if (!this.p.boosters[id]) return false;
-    this.p.boosters[id]--;
-    this.save();
-    this.emit('boosters');
+    if (!this.m.useBooster(id)) return false;
+    this._touch('boosters');
     return true;
   }
 
   // ─── Səviyyə ───
   get level() {
-    return this.p.level;
+    return this.m.levelInfo().level;
   }
   get xp() {
-    return this.p.xp;
+    return this.m.levelInfo().xp;
   }
   get xpNeed() {
-    return xpForLevel(this.p.level);
+    return this.m.levelInfo().need;
   }
   addXp(n) {
-    this.p.xp += Math.round(n);
-    const ups = [];
-    while (this.p.xp >= xpForLevel(this.p.level)) {
-      this.p.xp -= xpForLevel(this.p.level);
-      this.p.level++;
-      const reward = 50 + this.p.level * 10;
-      this.p.coins += reward;
-      ups.push({ level: this.p.level, reward });
-    }
-    this.save();
-    if (ups.length) {
-      this.emit('coins');
-      ups.forEach((u) => this.emit('levelup', u));
-    }
+    const ups = this.m.addXp(n);
+    for (const u of ups) this.m.addCoins(u.reward);
+    this._touch(...(ups.length ? ['coins'] : []));
+    ups.forEach((u) => this.emit('levelup', u));
+    return ups;
   }
 
   // ─── Rekord ───
   get best() {
-    return this.p.best;
+    return this.m.best;
   }
   setBest(v) {
-    if (v > this.p.best) {
-      this.p.best = v;
-      this.save();
-      return true;
-    }
-    return false;
+    if (!this.m.setBest(v)) return false;
+    this._touch();
+    return true;
+  }
+
+  // ─── Profil (ad, avatar) ───
+  get name() {
+    return this.m.name;
+  }
+  get avatar() {
+    return this.m.avatar;
+  }
+  setName(v) {
+    this.m.setLww('name', v);
+    this._touch('profile');
+  }
+  setAvatar(v) {
+    this.m.setLww('avatar', v);
+    this._touch('profile');
   }
 
   // ─── Temalar ───
   get theme() {
-    return this.p.theme;
+    return this.m.theme;
   }
   ownsTheme(id) {
-    return this.p.themes.includes(id);
+    return this.m.ownsTheme(id);
   }
   buyTheme(id) {
     const th = THEMES.find((t) => t.id === id);
     if (!th || this.ownsTheme(id)) return true;
-    if (!this.spend(th.price)) return false;
-    this.p.themes.push(id);
-    this.save();
+    if (!this.m.spend(th.price)) return false;
+    this.m.unlockTheme(id);
+    this._touch('coins');
     return true;
   }
   setTheme(id) {
     if (!this.ownsTheme(id)) return;
-    this.p.theme = id;
-    this.save();
-    this.emit('theme', id);
+    this.m.setLww('theme', id);
+    this._touch('theme');
   }
 
-  // ─── Gündəlik hədiyyə ───
+  // ─── Gündəlik hədiyyə (mükafatı rewards.js tətbiq edir) ───
   dailyStatus() {
-    const today = todayKey();
-    const d = this.p.daily;
-    if (d.claimedToday === today) return { available: false, day: d.streak };
-    let streak = d.streak;
-    if (d.last && dayDiff(d.last, today) > 1) streak = 0; // fasilə → sıfırlanır
-    const dayIdx = streak % DAILY_REWARDS.length;
-    return { available: true, dayIdx, streak };
+    return this.m.dailyStatus();
   }
   claimDaily() {
-    const st = this.dailyStatus();
-    if (!st.available) return null;
-    const reward = DAILY_REWARDS[st.dayIdx];
-    const today = todayKey();
-    this.p.daily = { last: today, streak: st.streak + 1, claimedToday: today };
-    if (reward.coins) this.p.coins += reward.coins;
-    for (const b of ['undo', 'bomb', 'refresh']) if (reward[b]) this.p.boosters[b] = (this.p.boosters[b] || 0) + reward[b];
-    this.save(true);
-    this.emit('coins');
-    this.emit('boosters');
-    return reward;
+    const r = this.m.markDailyClaimed();
+    if (r) this._touch();
+    return r;
   }
 
   // ─── Pulsuz dirçəliş (gündə 1) ───
   freeReviveAvailable() {
-    return this.p.freeReviveDay !== todayKey();
+    return this.m.freeReviveAvailable();
   }
   useFreeRevive() {
-    this.p.freeReviveDay = todayKey();
-    this.save();
+    this.m.useFreeRevive();
+    this._touch();
   }
 
   // ─── Tapşırıqlar ───
   ensureMissions() {
-    const today = todayKey();
-    if (this.p.missions.day === today && this.p.missions.list.length) return;
-    const seed = today.split('-').reduce((a, v) => a * 31 + parseInt(v, 10), 7) >>> 0;
-    const rnd = mulberry32(seed);
-    const pool = MISSION_TEMPLATES.slice();
-    const list = [];
-    const tierBase = Math.min(2, Math.floor((this.p.level - 1) / 4));
-    for (let k = 0; k < 3 && pool.length; k++) {
-      const idx = Math.floor(rnd() * pool.length);
-      const tpl = pool.splice(idx, 1)[0];
-      const tier = Math.min(2, tierBase + (k === 2 ? 1 : 0));
-      list.push({ type: tpl.type, goal: tpl.goals[tier], reward: tpl.reward[tier], progress: 0, claimed: false });
-    }
-    this.p.missions = { day: today, list };
-    this.save();
+    if (this.m.ensureMissions()) this._touch();
   }
-
+  missions() {
+    this.ensureMissions();
+    return this.m.missions();
+  }
   missionEvent(type, value, mode = 'add') {
     this.ensureMissions();
-    let changed = false;
-    for (const m of this.p.missions.list) {
-      if (m.type !== type || m.claimed) continue;
-      const before = m.progress;
-      if (before >= m.goal) continue;
-      if (mode === 'max') m.progress = Math.max(m.progress, value);
-      else m.progress += value;
-      m.progress = Math.min(m.goal, m.progress);
-      if (m.progress !== before) changed = true;
-      if (before < m.goal && m.progress >= m.goal) this.emit('mission', m);
-    }
-    if (changed) this.save();
+    const done = this.m.missionEvent(type, value, mode);
+    if (!done.length && !this.m.s.meta.dirty) return;
+    this.save();
+    this.emit('changed');
+    done.forEach((m) => this.emit('mission', m));
   }
-
   claimMission(i) {
-    const m = this.p.missions.list[i];
-    if (!m || m.claimed || m.progress < m.goal) return 0;
-    m.claimed = true;
-    this.p.coins += m.reward;
-    this.save(true);
-    this.emit('coins');
-    return m.reward;
+    const r = this.m.markMissionClaimed(i);
+    if (r) this._touch();
+    return r;
   }
-
   missionsReady() {
     this.ensureMissions();
-    return this.p.missions.list.filter((m) => !m.claimed && m.progress >= m.goal).length;
+    return this.m.missionsReady();
   }
 
   // ─── Statistika ───
   get stats() {
-    return this.p.stats;
+    return this.m.stats();
   }
   stat(k, v, mode = 'add') {
-    const s = this.p.stats;
-    if (mode === 'max') s[k] = Math.max(s[k] || 0, v);
-    else s[k] = (s[k] || 0) + v;
+    this.m.stat(k, v, mode);
     this.save();
+    this.emit('changed');
   }
 
   get tutorialDone() {
-    return this.p.tutorialDone;
+    return this.m.tutorialDone;
   }
   setTutorialDone() {
-    this.p.tutorialDone = true;
+    this.m.setTutorialDone();
+    this._touch();
+  }
+
+  // ─── Bulud sinxronu üçün API (services/cloud-sync.js) ───
+  exportReplica() {
+    const s = this.m.s;
+    return { rid: s.rid, epoch: s.epoch, data: JSON.parse(JSON.stringify(s.me)) };
+  }
+
+  // writtenT: yazılan replikanın vaxt möhürü — yazma zamanı dəyişiklik olubsa "dirty" qalır
+  markSynced(writtenT) {
+    const meta = this.m.s.meta;
+    meta.lastSync = Date.now();
+    meta.dirty = writtenT !== undefined && this.m.s.me.t !== writtenT;
+    meta.needsOverwrite = false;
     this.save();
+    this.emit('synced');
+  }
+
+  // Buluddakı vəziyyəti tətbiq et. Bulud yeni epoxadadırsa — yerli replika atılır.
+  applyCloud(cloud) {
+    const s = this.m.s;
+    if (cloud.epoch > s.epoch) {
+      const next = { ...s, epoch: cloud.epoch, rid: newReplicaId(), me: emptyReplica(cloud.epoch), others: {} };
+      next.me.tu = s.me.tu;
+      this.m = new ProfileModel(next);
+      this.m.setOthers(cloud.replicas);
+    } else if (cloud.epoch === s.epoch) {
+      this.m.setOthers(cloud.replicas);
+    } else {
+      return; // köhnə bulud — növbəti yazma onu düzəldəcək
+    }
+    this.m.ensureMissions();
+    this.save();
+    for (const t of ['coins', 'boosters', 'theme', 'profile', 'cloud']) this.emit(t);
+  }
+
+  /**
+   * Hesaba qoşulma.
+   * mode: 'upload'  — bulud boşdur, bu cihazın irəliləyişi hesaba köçür
+   *       'same'    — eyni hesab (yenidən giriş)
+   *       'account' — buluddakı irəliləyiş saxlanılır, cihazdakı atılır
+   *       'device'  — cihazdakı saxlanılır, buluddakı əvəz olunur (yeni epoxa)
+   *       'merge'   — ikisi birləşdirilir (cihaz replikası hesaba əlavə olunur)
+   */
+  attachAccount(account, mode, cloud = { epoch: 0, replicas: {} }) {
+    const s = this.m.s;
+    const base = { ...s, owner: account.uid, account, meta: { ...s.meta, dirty: true } };
+    let next;
+    if (mode === 'account') {
+      next = { ...base, epoch: cloud.epoch, rid: newReplicaId(), me: emptyReplica(cloud.epoch), others: {} };
+      next.me.tu = s.me.tu;
+    } else if (mode === 'device') {
+      const me = sanitizeReplica(s.me);
+      me.ep = cloud.epoch + 1;
+      next = { ...base, epoch: cloud.epoch + 1, rid: newReplicaId(), me, others: {} };
+      next.meta.needsOverwrite = true;
+    } else if (mode === 'merge') {
+      const me = sanitizeReplica(s.me);
+      me.ep = cloud.epoch;
+      next = { ...base, epoch: cloud.epoch, rid: newReplicaId(), me, others: {} };
+    } else if (mode === 'upload') {
+      const me = sanitizeReplica(s.me);
+      me.ep = cloud.epoch;
+      next = { ...base, epoch: cloud.epoch, me, others: {} };
+    } else {
+      next = { ...base };
+    }
+    this.m = new ProfileModel(next);
+    this.m.setOthers(cloud.replicas || {});
+    this.m.changed();
+    this.m.ensureMissions();
+    this.save(true);
+    for (const t of ['coins', 'boosters', 'theme', 'profile', 'account', 'changed']) this.emit(t);
+  }
+
+  updateAccount(account) {
+    this.m.s.account = { ...this.m.s.account, ...account };
+    this.save();
+    this.emit('account');
+  }
+
+  // Hesabdan çıxış / hesab silindi → yeni boş qonaq profili (ayarlar saxlanılır)
+  detachAccount() {
+    const s = this.m.s;
+    const next = freshState(s.settings);
+    next.meta.promptShown = true;
+    this._replace(next);
+  }
+
+  // Bu cihazın qonaq irəliləyişi əhəmiyyətlidirmi?
+  localSummary() {
+    return this.m.view();
   }
 }
 

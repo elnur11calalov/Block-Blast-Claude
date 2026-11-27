@@ -1,0 +1,93 @@
+# Bulud sinxronu — məlumat modeli və konflikt qaydaları
+
+Oyun **oflayn-birinci** (offline-first) qurulub: bütün irəliləyiş əvvəlcə cihazda
+(localStorage) saxlanılır, bulud sinxronu isə fonda işləyir və oyunu heç vaxt bloklamır.
+
+Kod: `www/js/sync-merge.js` (qaydalar, saf funksiyalar), `www/js/profile-model.js`
+(model), `www/js/services/cloud-sync.js` (Firestore ilə əlaqə).
+Testlər: `tests/sync.test.mjs`, `tests/rules/firestore.rules.test.mjs`.
+
+## Əsas ideya: hər cihaz yalnız öz "replikasını" yazır
+
+Firestore sənədi `users/{uid}`:
+
+```json
+{
+  "v": 2,
+  "epoch": 0,
+  "devices": {
+    "r8f3k2...": { "ep": 0, "t": 1764250000000, "c": { "e": 420, "s": 150 }, "xp": 3100, "...": "..." },
+    "rq19zz...": { "ep": 0, "t": 1764250100000, "c": { "e": 35,  "s": 0 },   "xp": 400,  "...": "..." }
+  },
+  "updatedAt": "<server time>"
+}
+```
+
+* Hər quraşdırma/giriş təsadüfi **replika ID** alır (`r` + 11 simvol).
+* Cihaz yazanda yalnız `devices.<öz ID-si>` sahəsini **tam əvəz edir**
+  (`setDoc(..., { mergeFields: ['v','epoch','updatedAt','devices.<id>'] })`).
+  Ona görə iki cihaz eyni anda yazsa belə bir-birinin məlumatını silmir.
+* Hesabın görünən vəziyyəti = bütün replikaların aşağıdakı qaydalarla birləşməsi.
+  Birləşmə deterministikdir: hansı ardıcıllıqla oxunsa da nəticə eynidir, təkrar sinxron dəyəri dəyişmir.
+
+## Konflikt qaydaları (sahələr üzrə)
+
+| Sahə | Replikada | Birləşmə qaydası | Niyə |
+|---|---|---|---|
+| Kristallar | `c.e` qazanılan, `c.s` xərclənən | balans = 150 + Σe − Σs (≥ 0) | PN-sayğac: iki cihazdakı qazanc da, xərc də itmir, ikiqat sayılmır |
+| Gücləndiricilər | `b.<id>.e/s` | başlanğıc + Σe − Σs | eyni |
+| XP | `xp` (ümumi qazanılan) | cəm; səviyyə ümumi XP-dən hesablanır | G-sayğac |
+| Səviyyə mükafatı | `lr` (mükafatı verilmiş ən yüksək səviyyə) | maksimum | başqa cihazda verilmiş mükafat təkrarlanmır |
+| Toplanan statistika (oyunlar, ümumi xal, xətlər, bloklar, vaxt, təmiz taxta) | `st.*` | cəm | G-sayğac |
+| Rekord, ən uzun seriya, bir gedişdə ən çox xətt | `mx.*` | maksimum | |
+| Açılmış temalar | `th` | birləşmə (union) | açılan heç vaxt itmir |
+| Seçilmiş tema, ad, avatar | `lw.<key> = [dəyər, vaxt]` | **son yazan qalib** (vaxt möhürü; bərabərlikdə dəyərin sətir müqayisəsi) | istifadəçi seçimi |
+| Gündəlik hədiyyə | `dl = { last, streak }` | ən son `last` tarixi qalib; bərabərlikdə böyük `streak` | bir gündə iki dəfə alınmır |
+| Gündəlik tapşırıqlar | `ms = { day, g, list, p, cl }` | ən son gün; kanonik siyahı ən tez yaradılandan (`g`); irəliləyiş: cəm (`score`, `combo` — maksimum); "alındı" — hər hansı cihazda alınıbsa | |
+| Pulsuz dirçəliş günü | `rv` | ən son tarix | |
+| Təlimat keçilib | `tu` | VƏ YA (OR) | |
+| Ayarlar (səs, dil, titrəşim) | — | **sinxronlanmır**, cihaza aiddir | |
+
+## Epoxa (epoch): sıfırlama və əvəzetmə
+
+Bəzi əməliyyatlar hesabın vəziyyətini *əvəz etməlidir* (birləşdirmə yox):
+
+* "Proqresi sıfırla" (Ayarlar);
+* girişdə toqquşma pəncərəsində **"Bu cihazdakını saxla"**.
+
+Bu zaman cihaz `epoch`-u 1 artırır və sənədi **tam üzərinə yazır**. Birləşmə yalnız
+`ep == epoch` olan replikaları nəzərə alır. Security Rules `epoch`-un azalmasını qadağan
+edir — köhnə epoxadakı cihaz yazmağa çalışanda rədd cavabı alır, buludu yenidən oxuyur,
+yeni vəziyyəti qəbul edir (yerli replikası atılır) və təzə replika ilə davam edir.
+
+## Qonaq → hesab (girişdə)
+
+| Vəziyyət | Nə olur |
+|---|---|
+| Hesabda irəliləyiş yoxdur | Cihazdakı qonaq irəliləyişi hesaba köçür (**upload**) |
+| Cihazda əhəmiyyətli irəliləyiş yoxdur | Hesabdakı götürülür (**account**) |
+| Hər ikisində var | İstifadəçiyə seçim: **Hesabdakını saxla** / **Bu cihazdakını saxla** (yeni epoxa) / **İkisini birləşdir** (cihaz replikası hesaba əlavə olunur — kristal/XP/statistika toplanır, rekord maksimum) / **Ləğv et** (qonaq qalır) |
+| Profil başqa hesaba bağlı idi (sessiya bitmişdi) | Hesabdakı götürülür — bir hesabın məlumatı digərinə kopyalanmır |
+
+**Çıxış:** göndərilməmiş dəyişiklik varsa xəbərdarlıq edilir; sonra cihaz yeni, boş
+qonaq profilinə keçir (hesab məlumatı buludda qalır, yenidən girişdə qayıdır).
+
+**Hesabın silinməsi:** yenidən təsdiq (Google) → `users/{uid}` silinir → Auth hesabı silinir
+→ cihaz qonaq rejiminə keçir.
+
+## Nə vaxt yazılır / oxunur
+
+* Yazma: dəyişiklikdən 5 s sonra (toplanaraq), tətbiq arxa plana keçəndə, internet qayıdanda.
+* Oxuma: tətbiq açılanda, 1 dəqiqədən çox arxa planda qaldıqdan sonra, hər 5 dəqiqədə bir.
+* İnternet yoxdursa: dəyişikliklər cihazda qalır, status "Oflayn", 15 s → 5 dəq artan
+  fasilələrlə yenidən cəhd edilir.
+* Firestore pulsuz limitləri (gündə 20 000 yazma / 50 000 oxuma) yüzlərlə aktiv oyunçu üçün kifayətdir.
+
+## Bilinən məhdudiyyətlər
+
+* İki cihaz **eyni vaxtda oflayn** olub eyni gündəlik hədiyyəni/tapşırığı alsa, mükafat iki dəfə
+  verilə bilər (sinxrondan sonra təkrar olmur). Bu, nadir və zərərsiz hesab edilir.
+* İki cihaz oflayn ikən balansdan çox xərcləsə, birləşmiş balans 0-a qədər kəsilir.
+* Müştəri tərəfli oyunda kristal/xal tam qorunmur (istifadəçi öz sənədini yaza bilir) —
+  liderbord üçün əlavə yoxlamalar Security Rules-dadır, tam qoruma isə serverdə gedişlərin
+  təkrar oynadılması ilə mümkündür (gələcək).

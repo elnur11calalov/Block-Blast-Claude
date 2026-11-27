@@ -1,0 +1,52 @@
+name: Firebase testləri (qaydalar + e2e)
+
+on:
+  push:
+    branches: ['**']
+    paths:
+      - 'firebase/**'
+      - 'firebase.json'
+      - 'tests/rules/**'
+      - 'tests/e2e/**'
+      - 'www/**'
+      - 'www/js/sync-merge.js'
+      - 'www/js/profile-model.js'
+      - 'package.json'
+      - '.github/workflows/firestore-rules.yml'
+  workflow_dispatch:
+
+jobs:
+  rules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - name: Qayda testləri (emulyator)
+        run: npx --yes firebase-tools@15 emulators:exec --only firestore --project demo-prizma "node --test tests/rules/*.test.mjs"
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Uçdan-uca sinxron testləri (Auth + Firestore emulyatoru)
+        run: npm run test:e2e

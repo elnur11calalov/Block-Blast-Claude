@@ -1,5 +1,5 @@
 // Service Worker — oyunu tam oflayn işlədir
-const CACHE = 'prizma-v1.0.0';
+const CACHE = 'prizma-v1.1.0';
 const ASSETS = [
   './',
   'index.html',
@@ -19,6 +19,17 @@ const ASSETS = [
   'js/storage.js',
   'js/progress.js',
   'js/i18n.js',
+  'js/dom.js',
+  'js/ui-profile.js',
+  'js/names.js',
+  'js/sync-merge.js',
+  'js/profile-model.js',
+  'js/firebase-config.js',
+  'js/services/rewards.js',
+  'js/services/firebase.js',
+  'js/services/auth.js',
+  'js/services/cloud-sync.js',
+  'vendor/firebase.js',
   'fonts/nunito-latin-wght-normal.woff2',
   'fonts/nunito-latin-ext-wght-normal.woff2',
   'fonts/nunito-cyrillic-wght-normal.woff2',

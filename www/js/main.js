@@ -6,6 +6,7 @@ import { audio } from './audio.js';
 import { haptics } from './haptics.js';
 import { progress } from './progress.js';
 import { setLang, detectLang, t } from './i18n.js';
+import { cloud } from './services/cloud-sync.js';
 
 const $ = (s) => document.querySelector(s);
 const app = $('#app');
@@ -46,6 +47,13 @@ applyTheme(progress.theme);
 applyMotion(S.reducedMotion);
 progress.on((type) => {
   if (type === 'theme') applyTheme(progress.theme);
+  // Profil/hesab dəyişəndə (və ya başqa cihazdan məlumat gələndə) ana menyunu yenilə
+  if ((type === 'profile' || type === 'account' || type === 'cloud') && ui.screen === 'home' && !ui.hasModal()) ui.renderHome();
+  if (type === 'cloud') {
+    ui.updateCoins();
+    ui.updateBoosters();
+    if (game.state === 'play') ui.updateBest(Math.max(progress.best, game.score));
+  }
 });
 
 // ─── Yerləşmə ───
@@ -133,6 +141,10 @@ const handlers = {
 };
 
 ui.attach(game, handlers);
+
+// Bulud sinxronu: fon prosesi — oyun heç vaxt onu gözləmir
+cloud.on(() => ui.updateSyncStatus());
+cloud.init({ askConflict: (local, remote) => ui.askConflict(local, remote) });
 ui.refreshTexts();
 
 // ─── Həyat dövrü: arxa plana keçəndə yadda saxla, səsi dayandır ───
@@ -212,6 +224,6 @@ async function boot() {
   app.classList.remove('booting');
   setTimeout(() => $('#splash') && $('#splash').remove(), 700);
   // Gündəlik hədiyyə avtomatik açılır
-  if (progress.dailyStatus().available && progress.p.stats.games > 0) setTimeout(() => ui.openDaily(true), 700);
+  if (progress.dailyStatus().available && progress.stats.games > 0) setTimeout(() => ui.openDaily(true), 700);
 }
 boot();

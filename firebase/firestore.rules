@@ -1,0 +1,94 @@
+rules_version = '2';
+
+// ─────────────────────────────────────────────────────────────
+//  PRİZMA — Firestore Security Rules
+//  Yerləşdirmə: Firebase konsolu → Firestore → Rules (yapışdır → Publish)
+//           və ya: npx firebase-tools deploy --only firestore:rules
+//  Testlər: npm run test:rules (emulyator)
+// ─────────────────────────────────────────────────────────────
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+    function isOwner(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+    // Anonim deyil, real (Google) hesab
+    function realAccount() {
+      return signedIn() && request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+
+    // ── İstifadəçinin sinxron sənədi: yalnız sahibi oxuyur/yazır ──
+    // Struktur: { v: 2, epoch: int, devices: { <replicaId>: {...} }, updatedAt }
+    match /users/{uid} {
+      allow read, delete: if isOwner(uid);
+      allow create: if isOwner(uid) && validUser(request.resource.data);
+      // epoch yalnız arta bilər: köhnə cihazlar sıfırlanmış vəziyyəti poza bilməz
+      allow update: if isOwner(uid)
+        && validUser(request.resource.data)
+        && request.resource.data.epoch >= resource.data.get('epoch', 0);
+    }
+
+    function validUser(d) {
+      return d.keys().hasOnly(['v', 'epoch', 'devices', 'updatedAt'])
+        && d.v == 2
+        && d.epoch is int && d.epoch >= 0
+        && d.devices is map && d.devices.size() <= 400
+        && d.updatedAt == request.time;
+    }
+
+    // ── Liderbordlar (Mərhələ 2-də qoşulur) ──
+    // leaderboards/{board}/entries/{uid}, board: "all" | "m-YYYY-MM" (UTC)
+    match /leaderboards/{board}/entries/{uid} {
+      // Qonaqlar da oxuya bilər
+      allow read: if true;
+      allow create: if realAccount()
+        && request.auth.uid == uid
+        && validBoard(board)
+        && validEntry(request.resource.data);
+      // Yalnız daha yüksək xal; ən azı 15 saniyə fasilə ilə (spam qarşısı)
+      allow update: if realAccount()
+        && request.auth.uid == uid
+        && validBoard(board)
+        && validEntry(request.resource.data)
+        && request.resource.data.score > resource.data.score
+        && request.time > resource.data.at + duration.value(15, 's');
+      allow delete: if isOwner(uid);
+    }
+
+    function two(n) {
+      return n < 10 ? '0' + string(n) : string(n);
+    }
+    function monthBoard() {
+      return 'm-' + string(request.time.year()) + '-' + two(request.time.month());
+    }
+    function validBoard(b) {
+      return b == 'all' || b == monthBoard();
+    }
+
+    // Sadə anti-fırıldaq: məlumatın daxili ardıcıllığı və fiziki limitlər.
+    // Tam qoruma yalnız serverdə gedişlərin təkrar oynadılması ilə mümkündür (gələcək).
+    function validEntry(e) {
+      return e.keys().hasOnly(['name', 'avatar', 'photo', 'score', 'moves', 'duration', 'lines', 'at', 'v'])
+        && e.v == 1
+        && e.name is string && e.name.size() >= 2 && e.name.size() <= 16
+        && e.avatar is string && e.avatar.size() <= 8
+        && (!('photo' in e) || (e.photo is string && e.photo.size() <= 512 && e.photo.matches('https://.*')))
+        && e.score is int && e.score > 0 && e.score <= 10000000
+        && e.moves is int && e.moves >= 1 && e.moves <= 200000
+        && e.lines is int && e.lines >= 0 && e.lines <= e.moves * 6
+        // bir gedişə orta hesabla 1500 xaldan çox düşə bilməz
+        && e.score <= e.moves * 1500 + 3000
+        // insan bir gedişi 0.35 saniyədən tez edə bilməz; oyun 7 gündən uzun ola bilməz
+        && e.duration is number && e.duration >= e.moves * 0.35 && e.duration <= 604800
+        && e.at == request.time;
+    }
+
+    // Qalan hər şey qadağandır
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

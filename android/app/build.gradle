@@ -1,5 +1,10 @@
 apply plugin: 'com.android.application'
 
+// İmza açarı mühit dəyişənlərindən oxunur (CI-da GitHub Secrets) — repoya heç vaxt düşmür.
+// PRIZMA_KEYSTORE, PRIZMA_KEYSTORE_PASSWORD, PRIZMA_KEY_ALIAS, PRIZMA_KEY_PASSWORD
+def prizmaKeystore = System.getenv('PRIZMA_KEYSTORE')
+def hasPrizmaKey = prizmaKeystore && file(prizmaKeystore).exists()
+
 android {
     namespace = "az.prizma.blockpuzzle"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -16,8 +21,23 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        if (hasPrizmaKey) {
+            prizma {
+                storeFile file(prizmaKeystore)
+                storePassword System.getenv('PRIZMA_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('PRIZMA_KEY_ALIAS')
+                keyPassword System.getenv('PRIZMA_KEY_PASSWORD')
+            }
+        }
+    }
     buildTypes {
+        debug {
+            // Google girişi sabit SHA-1 tələb edir: CI-da öz açarımızla imzalanır
+            if (hasPrizmaKey) signingConfig signingConfigs.prizma
+        }
         release {
+            if (hasPrizmaKey) signingConfig signingConfigs.prizma
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

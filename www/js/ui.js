@@ -6,23 +6,9 @@ import { THEMES, THEME_BY_ID, BOOSTERS, REVIVE_PRICE, DAILY_REWARDS, VERSION } f
 import { audio } from './audio.js';
 import { haptics } from './haptics.js';
 import { drawThemePreview } from './renderer.js';
+import { rewards } from './services/rewards.js';
 
-const $ = (sel, root = document) => root.querySelector(sel);
-
-function el(html) {
-  const tpl = document.createElement('template');
-  tpl.innerHTML = html.trim();
-  return tpl.content.firstElementChild;
-}
-
-function tap(node, fn) {
-  node.addEventListener('click', (e) => {
-    audio.unlock();
-    audio.click();
-    haptics.light();
-    fn(e);
-  });
-}
+import { $, el, tap, esc } from './dom.js';
 
 export class UI {
   constructor() {
@@ -204,12 +190,11 @@ export class UI {
           label: t('buy'),
           cls: 'primary',
           onClick: () => {
-            if (!progress.spend(price)) {
+            if (!rewards.buyBooster(id)) {
               this.toast(t('noCoins'));
               this.shakeCoins();
               return false;
             }
-            progress.addBooster(id, 1);
             audio.coin();
             return true;
           },
@@ -233,12 +218,11 @@ export class UI {
     body.querySelectorAll('.shop-item').forEach((b) =>
       tap(b, () => {
         const id = b.dataset.id;
-        if (!progress.spend(BOOSTERS[id].price)) {
+        if (!rewards.buyBooster(id)) {
           this.toast(t('noCoins'));
           this.shakeCoins();
           return;
         }
-        progress.addBooster(id, 1);
         audio.coin();
         $('small', b).textContent = '× ' + progress.booster(id);
         b.classList.remove('pop');
@@ -265,13 +249,11 @@ export class UI {
   renderHome() {
     const home = $('#home');
     const hasSave = this.game && this.game.hasSave();
-    const lvl = progress.level;
-    const pct = Math.min(100, (progress.xp / progress.xpNeed) * 100);
     const ready = progress.missionsReady();
     const daily = progress.dailyStatus();
     home.innerHTML = `
       <div class="home-top">
-        <div class="lvl-badge"><span class="lvl-star">${ICON.star}</span><div class="lvl-info"><b>${t('level', { n: lvl })}</b><div class="xp"><i style="width:${pct}%"></i></div></div></div>
+        ${this.profileChipHTML()}
         <div class="coin-box home-coins">${ICON.gem}<span id="homeCoins">${fmt(progress.coins)}</span></div>
       </div>
       <div class="logo">
@@ -310,11 +292,12 @@ export class UI {
     const gb = $('#btnGift', home);
     if (gb) tap(gb, () => this.openDaily());
     $('.home-coins', home).addEventListener('click', () => this.openShop());
+    tap($('#btnProfile', home), () => this.openProfile());
   }
 
   _homeMissions() {
     progress.ensureMissions();
-    const list = progress.p.missions.list;
+    const list = progress.missions().list;
     const done = list.filter((m) => m.progress >= m.goal).length;
     const rows = list
       .map((m) => {
@@ -332,7 +315,10 @@ export class UI {
     this.screen = name;
     const app = $('#app');
     app.dataset.screen = name;
-    if (name === 'home') this.renderHome();
+    if (name === 'home') {
+      this.renderHome();
+      setTimeout(() => this.screen === 'home' && this.maybePromptSignIn(), 900);
+    }
     $('#hud').classList.remove('record');
   }
 
@@ -478,8 +464,7 @@ export class UI {
         cls: 'revive' + (reviveFree ? ' free' : ''),
         icon: reviveFree ? 'play' : 'gem',
         onClick: () => {
-          if (reviveFree) progress.useFreeRevive();
-          else if (!progress.spend(REVIVE_PRICE)) {
+          if (!rewards.payRevive(reviveFree)) {
             this.toast(t('noCoins'));
             this.shakeCoins();
             return false;
@@ -555,7 +540,7 @@ export class UI {
           cls: 'primary big glow',
           icon: 'gift',
           onClick: () => {
-            const r = progress.claimDaily();
+            const r = rewards.claimDaily();
             if (r) {
               audio.reward();
               haptics.success();
@@ -571,10 +556,9 @@ export class UI {
 
   // ─── Tapşırıqlar ───
   openMissions() {
-    progress.ensureMissions();
-    const list = progress.p.missions.list;
     const body = el(`<div class="missions"></div>`);
     const render = () => {
+      const list = progress.missions().list;
       body.innerHTML = list
         .map((m, i) => {
           const pct = Math.min(100, (m.progress / m.goal) * 100);
@@ -588,7 +572,7 @@ export class UI {
         .join('') + `<p class="m-reset">${t('resetsIn', { t: this._timeToMidnight() })}</p>`;
       body.querySelectorAll('.m-claim').forEach((b) =>
         tap(b, () => {
-          const r = progress.claimMission(+b.dataset.i);
+          const r = rewards.claimMission(+b.dataset.i);
           if (r) {
             audio.reward();
             haptics.success();
@@ -637,7 +621,7 @@ export class UI {
               return;
             }
             this.confirm(`${t('t_' + th.id)} — ${fmt(th.price)} ${t('coins')}?`, () => {
-              if (progress.buyTheme(th.id)) {
+              if (rewards.buyTheme(th.id)) {
                 audio.reward();
                 haptics.success();
                 this.toast(t('themeUnlocked'));
@@ -729,3 +713,7 @@ export class UI {
     audio.coin();
   }
 }
+
+// Profil, giriş və hesab pəncərələri (ui-profile.js)
+import { installProfileUI } from './ui-profile.js';
+installProfileUI(UI);

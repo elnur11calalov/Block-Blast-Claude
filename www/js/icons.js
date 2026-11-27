@@ -27,5 +27,60 @@ export const ICON = {
   globe: S('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9c-2.6-2.6-3.8-5.6-3.8-9S9.4 5.6 12 3z"/>'),
   motion: S('<path d="M4 12h3l2-5 4 10 2-5h5"/>'),
   trash: S('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'),
+  edit: S('<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>'),
   fire: S('<path d="M12 3c1 4 5 5.5 5 10a5 5 0 0 1-10 0c0-2.5 1.5-3.5 2-5.5.8 1.2 1.5 1.6 2.2 1.8C11.5 7 11.5 5 12 3z" fill="currentColor" fill-opacity=".25"/>'),
 };
+
+// ─── Oyun daxili avatarlar (12 ədəd, SVG) ───
+const AV_SYMBOLS = [
+  'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z',
+  'M3 8.5l4.6 3.8L12 5l4.4 7.3L21 8.5 19.2 18H4.8z',
+  'M12 20.5S3.5 15.4 3.5 9.6A4.6 4.6 0 0 1 12 7a4.6 4.6 0 0 1 8.5 2.6c0 5.8-8.5 10.9-8.5 10.9z',
+  'M13.5 2 4.5 13.5h6L9.5 22l9-11.5h-6z',
+  'M19.5 14.6A8 8 0 0 1 9.4 4.5a8 8 0 1 0 10.1 10.1z',
+  'M12 2.5c1 4 5 5.5 5 10.5a5 5 0 0 1-10 0c0-2.8 1.6-4 2.2-6.2.9 1.3 1.6 1.8 2.4 2C11.6 7 11.4 4.8 12 2.5z',
+  'M5 20c0-8.5 5.3-14.6 15-16 0 10.4-6.1 15.6-14 15.6zM5.5 19.5l7-7',
+  'M6.5 4h11l4 5.5L12 21 2.5 9.5z',
+  'M9 17.5a2.5 2.5 0 1 1-2-2.45V5.2l12-2.2v11.5a2.5 2.5 0 1 1-2-2.45V6.4L9 7.9z',
+  'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4z',
+  'M12 3a4 4 0 0 1 4 4 4 4 0 0 1 4 4 4 4 0 0 1-4 4 4 4 0 0 1-8 0 4 4 0 0 1-4-4 4 4 0 0 1 4-4 4 4 0 0 1 4-4z',
+  'M12 2.5 14 9h7l-5.6 4.2 2.1 6.8L12 15.8 6.5 20l2.1-6.8L3 9h7z',
+];
+const AV_COLORS = [
+  ['#ff7aa0', '#e0245a'],
+  ['#ffd24a', '#ff8a1f'],
+  ['#ff6b8b', '#b8164a'],
+  ['#7ff6ff', '#1aa7d6'],
+  ['#b59cff', '#5a35e0'],
+  ['#ffb35c', '#e8501f'],
+  ['#7af0b0', '#12a866'],
+  ['#8fe3ff', '#4f7bff'],
+  ['#e3a8ff', '#a43be8'],
+  ['#ffe680', '#e0a40b'],
+  ['#ff9ad5', '#d43fa0'],
+  ['#9fffe9', '#18b8a5'],
+];
+export const AVATAR_IDS = AV_SYMBOLS.map((_, i) => 'a' + i);
+
+function avatarSvg(id) {
+  const i = Math.max(0, AVATAR_IDS.indexOf(id));
+  const [c1, c2] = AV_COLORS[i];
+  return `<svg viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="avg${i}" x1="0" y1="0" x2="0.6" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient></defs><rect width="48" height="48" rx="14" fill="url(#avg${i})"/><rect x="3" y="3" width="42" height="20" rx="11" fill="#fff" fill-opacity=".18"/><g transform="translate(10 10) scale(1.17)"><path d="${AV_SYMBOLS[i]}" fill="#fff" stroke="#fff" stroke-width=".6" stroke-linejoin="round" opacity=".95"/></g></svg>`;
+}
+
+export function safePhotoUrl(url) {
+  return typeof url === 'string' && /^https:\/\/[^\s"'<>()\\]+$/.test(url) && url.length < 600 ? url : '';
+}
+
+// avatarId: 'a0'..'a11' və ya 'g' (Google şəkli)
+export function avatarHTML(avatarId, photo, cls = '') {
+  const url = avatarId === 'g' ? safePhotoUrl(photo) : '';
+  const base = avatarSvg(avatarId === 'g' || !avatarId ? 'a0' : avatarId);
+  const img = url ? `<img src="${url}" alt="" referrerpolicy="no-referrer" loading="lazy" onerror="this.remove()">` : '';
+  return `<span class="avatar ${cls}">${base}${img}</span>`;
+}
+
+// Google "G" loqosu (giriş düyməsi üçün)
+export const GOOGLE_G = `<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.8 6C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.5 5.8c4.4-4 6.8-10 6.8-17.2z"/><path fill="#FBBC05" d="M10.5 28.7A14.5 14.5 0 0 1 9.5 24c0-1.6.3-3.2.8-4.7l-7.8-6A24 24 0 0 0 0 24c0 3.9.9 7.5 2.6 10.7l7.9-6z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.8 2.3-8.4 2.3-6.3 0-11.6-4.2-13.5-9.9l-7.9 6C6.6 42.6 14.6 48 24 48z"/></svg>`;
+
+export const CLOUD_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18.5h10.5a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.6 9.6 4.5 4.5 0 0 0 7 18.5z"/></svg>`;

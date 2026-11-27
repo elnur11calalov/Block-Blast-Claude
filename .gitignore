@@ -5,3 +5,15 @@ node_modules/
 .vscode/
 # iOS layihəsi Mac-da `npm run ios:init` ilə yaradılır
 ios/
+# Firebase / imza — HEÇ VAXT repoya düşməməlidir
+android/app/google-services.json
+GoogleService-Info.plist
+*.jks
+*.keystore
+*.p12
+*.pem
+keystore.properties
+.env*
+firebase-debug.log
+firestore-debug.log
+.firebase/

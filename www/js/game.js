@@ -9,6 +9,7 @@ import { haptics } from './haptics.js';
 import { storage } from './storage.js';
 import { progress } from './progress.js';
 import { t } from './i18n.js';
+import { rewards } from './services/rewards.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 
@@ -774,7 +775,7 @@ export class Game {
     progress.addXp((this.score - (this.xpScore || 0)) / 8);
     this.xpScore = this.score;
     this.pendingCoins = 0;
-    if (earned > 0) progress.addCoins(earned);
+    rewards.gameOver(earned);
     this.clearSave();
     if (isRecord) {
       audio.record();
@@ -857,7 +858,7 @@ export class Game {
       progress.stat('totalScore', this.score - (this.xpScore || 0));
       progress.addXp((this.score - (this.xpScore || 0)) / 8);
       const earned = this.pendingCoins + Math.floor((this.score - (this.xpScore || 0)) / 400);
-      if (earned > 0) progress.addCoins(earned);
+      rewards.gameOver(earned);
     }
     this._cancelTimers();
     this.clearSave();

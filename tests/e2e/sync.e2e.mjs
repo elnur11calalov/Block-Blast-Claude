@@ -1,0 +1,231 @@
+// Uçdan-uca sinxron testləri: Auth + Firestore emulyatoru + Chromium (Playwright).
+// Native (Android) giriş axını yoxlanılır: Capacitor plagini saxta Google tokeni qaytarır,
+// qalan hər şey (Firebase Auth, Firestore, Security Rules, UI) realdır.
+// İşlətmək: npm run test:e2e   (Java 21 və `npx playwright install chromium` lazımdır)
+import { chromium } from 'playwright';
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { extname, join, normalize } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = fileURLToPath(new URL('../../www/', import.meta.url));
+const PORT = 8765;
+const APP_URL = `http://localhost:${PORT}/?emu=1`;
+const PROJECT = 'block-puzzle-claude';
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };
+
+const server = createServer(async (req, res) => {
+  const path = normalize(decodeURIComponent(new globalThis.URL(req.url, 'http://x').pathname)).replace(/^([/\\])+/, '');
+  try {
+    const file = path && path !== '.' ? path : 'index.html';
+    const body = await readFile(join(ROOT, file));
+    res.writeHead(200, { 'content-type': TYPES[extname(file)] || 'application/octet-stream' });
+    res.end(body);
+  } catch {
+    res.writeHead(404).end();
+  }
+});
+
+let fails = 0;
+const log = (...a) => console.log(...a);
+function check(cond, msg) {
+  if (!cond) fails++;
+  log((cond ? 'OK   ' : 'FAIL ') + msg);
+}
+
+function nativeMock(token) {
+  return `window.Capacitor = { isNativePlatform: () => true, Plugins: { FirebaseAuthentication: {
+    signInWithGoogle: async () => ({ credential: { idToken: ${JSON.stringify(token)} } }),
+    signOut: async () => {} } } };`;
+}
+let TOKEN = '';
+async function device(b, name) {
+  const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, locale: 'az-AZ' });
+  await ctx.route(/googleusercontent\.com/, (r) => r.abort());
+  await ctx.addInitScript(nativeMock(TOKEN));
+  const p = await ctx.newPage();
+  p.errs = [];
+  p.on('pageerror', (e) => p.errs.push(name + ' pageerror ' + e.message));
+  p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|net::/.test(m.text())) p.errs.push(name + ' ' + m.text()); });
+  await p.goto(APP_URL);
+  await p.waitForTimeout(1200);
+  return p;
+}
+const state = (p) => p.evaluate(() => { const { progress } = window.__prizma; return { owner: progress.owner, coins: progress.coins, best: progress.best, games: progress.stats.games, name: progress.name, avatar: progress.avatar, level: progress.level, theme: progress.theme, dirty: progress.meta.dirty }; });
+const syncStatus = (p) => p.evaluate(() => import('./js/services/cloud-sync.js').then((m) => m.cloud.status));
+async function waitSynced(p, ms = 10000) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) {
+    if ((await syncStatus(p)) === 'synced' && !(await state(p)).dirty) return true;
+    await p.waitForTimeout(250);
+  }
+  return false;
+}
+async function clearEmulators() {
+  await fetch(`http://127.0.0.1:8080/emulator/v1/projects/${PROJECT}/databases/(default)/documents`, { method: 'DELETE' });
+  await fetch(`http://127.0.0.1:9099/emulator/v1/projects/${PROJECT}/accounts`, { method: 'DELETE' });
+}
+
+async function scenarioTwoDevices(b) {
+  log('\n── İki cihaz: giriş, birləşdirmə, paralel xərclər, oflayn, sıfırlama, çıxış, silinmə ──');
+  TOKEN = JSON.stringify({ sub: 'u-elnur-1', email: 'elnur@example.com', email_verified: true, name: 'Elnur Calalov', picture: 'https://lh3.googleusercontent.com/a/test' });
+
+  // ── Cihaz A: qonaq kimi irəliləyiş, 3 oyun → giriş təklifi → giriş (upload) ──
+  const A = await device(b, 'A');
+  await A.evaluate(() => { const { progress } = window.__prizma; progress.addCoins(100); progress.setBest(1234); progress.stat('games', 3); progress.unlockTheme ? 0 : 0; });
+  await A.evaluate(() => window.__prizma.ui.showScreen('home'));
+  await A.waitForTimeout(1400);
+  const promptShown = await A.evaluate(() => !!document.querySelector('.prompt'));
+  check(promptShown, '3 oyundan sonra giriş təklifi göstərildi');
+  await A.click('.prompt [data-act="signin"]', { force: true });
+  await A.waitForTimeout(1500);
+  check(await waitSynced(A), 'A: giriş + buluda yükləmə (synced)');
+  let sA = await state(A);
+  check(!!sA.owner, 'A: hesaba bağlandı'); const UID = sA.owner;
+  check(sA.coins === 250 && sA.best === 1234, `A: qonaq irəliləyişi saxlanıldı (coins=${sA.coins}, best=${sA.best})`);
+  check(sA.name === 'Elnur' && sA.avatar === 'g', `A: ad/avatar Google-dan (${sA.name}, ${sA.avatar})`);
+  await A.evaluate(() => window.__prizma.ui.closeModal && window.__prizma.ui.hasModal() && window.__prizma.ui.closeModal());
+  await A.waitForTimeout(300);
+  await A.click('#btnProfile', { force: true });
+  await A.waitForTimeout(600);
+  await A.evaluate(() => window.__prizma.ui.closeModal());
+
+  // ── Cihaz B: qonaq irəliləyişi var → toqquşma → birləşdir ──
+  const B = await device(b, 'B');
+  await B.evaluate(() => { const { progress } = window.__prizma; progress.addCoins(50); progress.setBest(500); progress.stat('games', 1); progress.setMeta('promptShown', true); });
+  await B.click('#btnProfile', { force: true });
+  await B.waitForTimeout(500);
+  await B.click('.pf [data-act="signin"]', { force: true });
+  await B.waitForSelector('.conflict-modal .cf-opt', { timeout: 8000 });
+  await B.waitForTimeout(400);
+  await B.click('.cf-opt[data-m="merge"]', { force: true });
+  await B.waitForTimeout(1500);
+  check(await waitSynced(B), 'B: birləşdirmə + sinxron');
+  let sB = await state(B);
+  check(sB.owner === UID, 'B: eyni hesab'); check(sB.coins === 300 && sB.best === 1234 && sB.games === 4, `B: birləşmiş vəziyyət (coins=${sB.coins}, best=${sB.best}, games=${sB.games})`);
+
+  // ── A digər cihazın dəyişikliyini çəkir ──
+  await A.evaluate(() => import('./js/services/cloud-sync.js').then((m) => m.cloud.pull()));
+  sA = await state(A);
+  check(sA.coins === 300 && sA.games === 4, `A: B-nin irəliləyişi gəldi (coins=${sA.coins}, games=${sA.games})`);
+
+  // ── Paralel xərclər: A tema alır, B gücləndirici alır → heç biri itmir ──
+  await A.evaluate(() => { const { progress } = window.__prizma; progress.addCoins(500); window.__bought = progress.buyTheme('bead'); progress.setTheme('bead'); });
+  await B.evaluate(() => { const { progress } = window.__prizma; progress.spend(80); progress.addBooster('refresh', 1); });
+  await A.evaluate(() => import('./js/services/cloud-sync.js').then((m) => m.cloud.flush()));
+  await B.evaluate(() => import('./js/services/cloud-sync.js').then((m) => m.cloud.flush()));
+  await A.evaluate(() => import('./js/services/cloud-sync.js').then((m) => m.cloud.pull()));
+  await B.evaluate(() => import('./js/services/cloud-sync.js').then((m) => m.cloud.pull()));
+  sA = await state(A); sB = await state(B);
+  check(sA.coins === 300 + 500 - 400 - 80, `paralel qazanc/xərclər itmədi (A=${sA.coins}, B=${sB.coins}, gözlənilən 320)`);
+  check(sA.coins === sB.coins, 'A və B eyni balansı görür');
+  check(sB.theme === 'bead', `B: A-nın seçdiyi tema gəldi (${sB.theme})`);
+
+  // ── Oflayn: B internetsiz oynayır, sonra bağlanır ──
+  await B.context().setOffline(true);
+  await B.evaluate(() => { window.dispatchEvent(new Event('offline')); window.__prizma.progress.addCoins(7); });
+  await B.evaluate(() => import('./js/services/cloud-sync.js').then((m) => m.cloud.flush()));
+  check((await syncStatus(B)) === 'offline', 'B: oflayn statusu');
+  await B.context().setOffline(false);
+  await B.evaluate(() => window.dispatchEvent(new Event('online')));
+  await B.waitForTimeout(1500);
+  check(await waitSynced(B), 'B: bağlantı gələndə göndərildi');
+  await A.evaluate(() => import('./js/services/cloud-sync.js').then((m) => m.cloud.pull()));
+  check((await state(A)).coins === (await state(B)).coins, 'A: oflayn qazanc gəldi');
+
+  // ── B: proqresi sıfırla (yeni epoxa) → A köhnə replikası ilə yaza bilmir, sıfırı qəbul edir ──
+  await B.evaluate(() => window.__prizma.progress.reset());
+  await B.waitForTimeout(1200);
+  check(await waitSynced(B), 'B: sıfırlama buluda yazıldı');
+  await A.evaluate(() => { window.__prizma.progress.addCoins(1); });
+  await A.evaluate(() => import('./js/services/cloud-sync.js').then((m) => m.cloud.flush()));
+  sA = await state(A);
+  check(sA.coins === 150 && sA.best === 0, `A: sıfırlanmış vəziyyəti qəbul etdi (coins=${sA.coins}, best=${sA.best})`);
+
+  // ── B: çıxış → yeni qonaq profili ──
+  await B.evaluate(() => import('./js/services/cloud-sync.js').then((m) => m.cloud.signOut()));
+  sB = await state(B);
+  check(sB.owner === null && sB.coins === 150 && sB.games === 0, 'B: çıxışdan sonra təmiz qonaq profili');
+
+  // ── A: hesabı sil ──
+  await A.click('#btnProfile', { force: true }).catch(() => {});
+  await A.waitForTimeout(400);
+  await A.evaluate(() => import('./js/services/cloud-sync.js').then((m) => m.cloud.deleteAccount()));
+  sA = await state(A);
+  check(sA.owner === null, 'A: hesab silindi, qonaq rejimi');
+  const docExists = await A.evaluate(async (uid) => {
+    const r = await fetch('http://127.0.0.1:8080/v1/projects/block-puzzle-claude/databases/(default)/documents/users/' + uid, { headers: { Authorization: 'Bearer owner' } });
+    return r.status;
+  }, UID);
+  check(docExists === 404, `buluddakı sənəd silindi (HTTP ${docExists})`);
+  const authUsers = await A.evaluate(async () => {
+    const r = await fetch('http://127.0.0.1:9099/emulator/v1/projects/block-puzzle-claude/accounts', { headers: { Authorization: 'Bearer owner' } }).catch(() => null);
+    if (!r) return -1;
+    const j = await r.json().catch(() => ({}));
+    return (j.userInfo || j.users || []).length;
+  });
+  log('auth emulator users after delete:', authUsers);
+
+  const errs = [...A.errs, ...B.errs];
+  check(errs.length === 0, 'konsol xətası yoxdur' + (errs.length ? ': ' + errs.join(' | ') : ''));
+}
+
+async function scenarioConflictChoices(b) {
+  log('\n── Toqquşma seçimləri: cihazdakı / hesabdakı / ləğv ──');
+  TOKEN = JSON.stringify({ sub: 'u-second-2', email: 'second@example.com', email_verified: true, name: 'Second' });
+
+  const C = await device(b, 'C');
+  await C.evaluate(() => { const { progress } = window.__prizma; progress.addCoins(1000); progress.setBest(9000); progress.stat('games', 5); progress.setMeta('promptShown', true); });
+  await C.evaluate(() => import('./js/services/cloud-sync.js').then((m) => m.cloud.signIn()));
+  check(await waitSynced(C), 'C: hesaba yükləndi');
+  // D: "Bu cihazdakını saxla"
+  const D = await device(b, 'D');
+  await D.evaluate(() => { const { progress } = window.__prizma; progress.addCoins(20); progress.setBest(300); progress.stat('games', 2); progress.setMeta('promptShown', true); });
+  D.evaluate(() => import('./js/services/cloud-sync.js').then((m) => m.cloud.signIn()));
+  await D.waitForSelector('.conflict-modal .cf-opt', { timeout: 8000 });
+  await D.click('.cf-opt[data-m="device"]', { force: true });
+  await D.waitForTimeout(1200);
+  check(await waitSynced(D), 'D: cihazdakı saxlanıldı və yazıldı');
+  let sD = await state(D);
+  check(sD.coins === 170 && sD.best === 300 && sD.games === 2, `D: yalnız cihaz irəliləyişi (coins=${sD.coins}, best=${sD.best})`);
+  await C.evaluate(() => import('./js/services/cloud-sync.js').then((m) => m.cloud.pull()));
+  let sC = await state(C);
+  check(sC.coins === 170 && sC.best === 300, `C: yeni epoxanı qəbul etdi (coins=${sC.coins}, best=${sC.best})`);
+  // E: "Hesabdakını saxla"
+  const E = await device(b, 'E');
+  await E.evaluate(() => { const { progress } = window.__prizma; progress.addCoins(999); progress.stat('games', 9); progress.setMeta('promptShown', true); });
+  E.evaluate(() => import('./js/services/cloud-sync.js').then((m) => m.cloud.signIn()));
+  await E.waitForSelector('.conflict-modal .cf-opt', { timeout: 8000 });
+  await E.click('.cf-opt[data-m="account"]', { force: true });
+  await E.waitForTimeout(1200);
+  const sE = await state(E);
+  check(sE.coins === 170 && sE.games === 2, `E: hesabdakı götürüldü, qonaq atıldı (coins=${sE.coins}, games=${sE.games})`);
+  // F: toqquşmada "Ləğv et" → qonaq qalır
+  const F = await device(b, 'F');
+  await F.evaluate(() => { const { progress } = window.__prizma; progress.addCoins(5); progress.stat('games', 1); progress.setMeta('promptShown', true); });
+  const pr = F.evaluate(() => import('./js/services/cloud-sync.js').then((m) => m.cloud.signIn()));
+  await F.waitForSelector('.conflict-modal .modal-btns .btn', { timeout: 8000 });
+  await F.click('.conflict-modal .modal-btns .btn', { force: true });
+  await pr;
+  const sF = await state(F);
+  check(sF.owner === null && sF.coins === 155, `F: ləğv edildi, qonaq irəliləyişi toxunulmaz (coins=${sF.coins})`);
+  const errs = [...C.errs, ...D.errs, ...E.errs, ...F.errs];
+  check(errs.length === 0, 'konsol xətası yoxdur' + (errs.length ? ': ' + errs.join(' | ') : ''));
+}
+
+await new Promise((r) => server.listen(PORT, r));
+const browser = await chromium.launch();
+try {
+  await clearEmulators();
+  await scenarioTwoDevices(browser);
+  await clearEmulators();
+  await scenarioConflictChoices(browser);
+} catch (e) {
+  fails++;
+  console.error(e);
+} finally {
+  await browser.close();
+  server.close();
+}
+log(fails ? `\n${fails} FAIL` : '\nALL PASSED');
+process.exit(fails ? 1 : 0);

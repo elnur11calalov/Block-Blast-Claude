@@ -50,6 +50,19 @@ Fiqurları taxtaya sürüşdür, sıraları və sütunları doldur — partlası
 - Arxa plana keçəndə səs dayanır, oyun yaddaşa yazılır
 - Test: 1500 gedişlik avtomatik oyun — xəta yoxdur, yaddaş sabit (~5 MB), hər gediş < 4 ms
 
+### Hesab və bulud (Firebase)
+- **Google ilə giriş** (məcburi deyil) və ya **qonaq** kimi oynamaq — oyun internetsiz tam işləyir
+- **Bulud sinxronu** fonda: rekord, kristallar, temalar, XP/səviyyə, statistika, gündəlik hədiyyə və tapşırıqlar
+- Çox cihaz: hər cihazın qazancı/xərci itmədən birləşir (qaydalar: [docs/SYNC.md](docs/SYNC.md))
+- Qonaq irəliləyişi girişdə itmir; hesabda da irəliləyiş varsa seçim: hesabdakı / cihazdakı / birləşdir
+- **Profil:** ad, 12 oyun daxili avatar və ya Google şəkli, səviyyə/XP, statistika, çıxış, **hesabı silmə**
+- Firestore Security Rules + liderbord üçün anti-fırıldaq yoxlamaları (`firebase/firestore.rules`)
+- Quraşdırma: [docs/FIREBASE_SETUP.md](docs/FIREBASE_SETUP.md)
+
+### Gələcək üçün hazırlıq
+- `www/js/services/rewards.js` — bütün kristal/gücləndirici axını bir qatdan keçir;
+  mükafatlı reklam (AdMob) və tətbiqdaxili alış üçün qoşulma yerləri qeyd olunub
+
 ### Digər
 - 4 dil: **Azərbaycan**, English, Türkçe, Русский (avtomatik təyin olunur)
 - Kəsik/çentik (notch) dəstəyi, portret rejimi, planşet/üfüqi rejim
@@ -80,7 +93,7 @@ Tələblər: Node.js 22+, Android üçün Android Studio (JDK 21), iOS üçün M
 ```bash
 npm install          # asılılıqlar
 npm test             # məntiq testləri
-npm start            # brauzerdə: http://localhost:8080
+npm start            # brauzerdə: http://localhost:8765
 
 # Android
 npm run android      # Android Studio-da açır (oradan ▶ Run)
@@ -114,10 +127,23 @@ www/                    ← oyunun özü (veb-tətbiq)
     progress.js         kristallar, səviyyə, tapşırıqlar, gündəlik hədiyyə, statistika
     i18n.js             tərcümələr (az / en / tr / ru)
     config.js           fiqurlar, temalar, xal cədvəli
+    profile-model.js    profil modeli (bu cihazın replikası + digər cihazlar)
+    sync-merge.js       sinxron birləşdirmə qaydaları (CRDT)
+    ui-profile.js       profil, avatar, giriş/çıxış, toqquşma pəncərəsi
+    names.js            oyunçu adının yoxlanması
+    firebase-config.js  Firebase veb konfiqurasiyası (gizli deyil)
+    services/
+      firebase.js       Firebase SDK-nın tənbəl yüklənməsi
+      auth.js           Google ilə giriş (native + veb)
+      cloud-sync.js     fon sinxronu, toqquşma, hesabın silinməsi
+      rewards.js        mükafat/gəlir qatı (reklam və alış üçün hazır)
+  vendor/firebase.js    yerli Firebase SDK (npm run vendor ilə yığılır)
   sw.js, manifest.webmanifest   ← PWA / oflayn
 android/                ← Android layihəsi (Capacitor)
 assets/                 ← ikon və açılış ekranı mənbələri
-tests/                  ← məntiq testləri (node --test)
+firebase/               ← Firestore Security Rules
+docs/                   ← SYNC.md (sinxron qaydaları), FIREBASE_SETUP.md
+tests/                  ← məntiq testləri (npm test), tests/rules — emulyator testləri (npm run test:rules)
 .github/workflows/      ← APK yığma və GitHub Pages
 ```
 

@@ -1,4 +1,6 @@
 ext {
+    // @capacitor-firebase/authentication: Google ilə giriş
+    rgcfaIncludeGoogle = true
     minSdkVersion = 24
     compileSdkVersion = 36
     targetSdkVersion = 36

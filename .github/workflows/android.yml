@@ -12,6 +12,7 @@ on:
       - 'package.json'
       - 'package-lock.json'
       - 'capacitor.config.json'
+      - 'firebase/**'
       - '.github/workflows/android.yml'
   workflow_dispatch:
 
@@ -45,14 +46,49 @@ jobs:
       - name: Veb faylları Android-ə köçür
         run: npx cap sync android
 
+      # Firebase konfiqurasiyası GitHub Secret-dən (repoda saxlanmır).
+      # Secret yoxdursa saxta konfiqurasiya qoyulur: tətbiq işləyir, amma Google girişi işləmir.
+      - name: google-services.json
+        env:
+          GSJ: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          if [ -n "$GSJ" ]; then
+            echo "$GSJ" | base64 -d > android/app/google-services.json
+            echo "google-services.json secret-dən yazıldı"
+          else
+            cp android/app/google-services.placeholder.json android/app/google-services.json
+            echo "::warning::GOOGLE_SERVICES_JSON_BASE64 secret-i yoxdur — Google girişi bu APK-da işləməyəcək"
+          fi
+
+      # İmza açarı GitHub Secret-dən. Yoxdursa standart debug açarı (Google girişi işləməz).
+      - name: İmza açarı
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KS" ]; then
+            echo "$KS" | base64 -d > "$RUNNER_TEMP/prizma.jks"
+            echo "PRIZMA_KEYSTORE=$RUNNER_TEMP/prizma.jks" >> "$GITHUB_ENV"
+          else
+            echo "::warning::ANDROID_KEYSTORE_BASE64 secret-i yoxdur — APK test açarı ilə imzalanır"
+          fi
+
       - name: APK yığ
         working-directory: android
+        env:
+          PRIZMA_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          PRIZMA_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          PRIZMA_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon --stacktrace
 
-      - name: APK-nı adlandır
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk prizma-debug.apk
+      - name: APK-nı adlandır və SHA-1-i göstər
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk prizma-debug.apk
+          # Firebase konsoluna əlavə ediləcək barmaq izi (açıq məlumatdır, gizli deyil)
+          BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          "$BT/apksigner" verify --print-certs prizma-debug.apk | grep -E "SHA-1|SHA-256" || true
+          rm -f android/app/google-services.json
 
       - name: APK-nı yüklə (artifact)
         uses: actions/upload-artifact@v4

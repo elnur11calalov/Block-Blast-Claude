@@ -1,0 +1,243 @@
+// ─────────────────────────────────────────────────────────────
+//  Sinxron birləşdirmə modeli (CRDT) — DOM-dan asılı deyil, test olunur.
+//
+//  Hər cihaz ("replika") yalnız ÖZ qeydini yazır. Hesabın vəziyyəti bütün
+//  replikaların deterministik birləşməsidir. Qaydalar: docs/SYNC.md
+// ─────────────────────────────────────────────────────────────
+import { xpForLevel } from './config.js';
+
+// Hər hesabın başlanğıc hədiyyəsi (replika başına deyil, hesab başına bir dəfə)
+export const BASE = Object.freeze({ coins: 150, boosters: { undo: 2, bomb: 1, refresh: 2 } });
+export const BOOSTER_IDS = ['undo', 'bomb', 'refresh'];
+export const ADD_STATS = ['games', 'totalScore', 'lines', 'perfect', 'blocks', 'time'];
+export const MAX_STATS = ['best', 'bestCombo', 'maxLines'];
+export const LWW_KEYS = ['theme', 'name', 'avatar'];
+// Tapşırıq növləri: "max" olanlar cihazlar arasında maksimumla, qalanları cəmlə birləşir
+export const MAX_MISSIONS = new Set(['score', 'combo']);
+
+const MAX_NUM = 1e15; // vaxt möhürləri (ms) də sığsın
+
+function num(v, max = MAX_NUM) {
+  const n = Number(v);
+  if (!Number.isFinite(n) || n < 0) return 0;
+  return n > max ? max : n;
+}
+function str(v, maxLen = 64) {
+  return typeof v === 'string' ? v.slice(0, maxLen) : null;
+}
+function dateStr(v) {
+  return typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null;
+}
+
+export function newReplicaId() {
+  let s = 'r';
+  for (let i = 0; i < 11; i++) s += Math.floor(Math.random() * 36).toString(36);
+  return s;
+}
+
+export function emptyReplica(epoch = 0, now = Date.now()) {
+  return {
+    ep: epoch,
+    t: now,
+    c: { e: 0, s: 0 },
+    b: { undo: { e: 0, s: 0 }, bomb: { e: 0, s: 0 }, refresh: { e: 0, s: 0 } },
+    xp: 0,
+    lr: 1,
+    st: { games: 0, totalScore: 0, lines: 0, perfect: 0, blocks: 0, time: 0 },
+    mx: { best: 0, bestCombo: 0, maxLines: 0 },
+    th: ['prism'],
+    lw: { theme: ['prism', 0], name: [null, 0], avatar: [null, 0] },
+    dl: { last: null, streak: 0 },
+    ms: { day: null, g: 0, list: [], p: {}, cl: {} },
+    rv: null,
+    tu: false,
+  };
+}
+
+// Buluddan gələn (etibarsız ola biləcək) replikanı təmizlə
+export function sanitizeReplica(r) {
+  const out = emptyReplica(0, 0);
+  if (!r || typeof r !== 'object') return out;
+  out.ep = Math.floor(num(r.ep, 1e9));
+  out.t = num(r.t);
+  if (r.c) out.c = { e: num(r.c.e), s: num(r.c.s) };
+  for (const id of BOOSTER_IDS) {
+    const b = r.b && r.b[id];
+    if (b) out.b[id] = { e: num(b.e, 1e6), s: num(b.s, 1e6) };
+  }
+  out.xp = num(r.xp);
+  out.lr = Math.max(1, Math.floor(num(r.lr, 1e5)));
+  for (const k of ADD_STATS) out.st[k] = num(r.st && r.st[k]);
+  for (const k of MAX_STATS) out.mx[k] = num(r.mx && r.mx[k], 1e9);
+  if (Array.isArray(r.th)) out.th = Array.from(new Set(['prism', ...r.th.map((x) => str(x, 24)).filter(Boolean)])).slice(0, 64);
+  for (const k of LWW_KEYS) {
+    const v = r.lw && r.lw[k];
+    if (Array.isArray(v)) out.lw[k] = [str(v[0], k === 'avatar' ? 512 : 32), num(v[1])];
+  }
+  if (r.dl) out.dl = { last: dateStr(r.dl.last), streak: Math.floor(num(r.dl.streak, 1e5)) };
+  if (r.ms) {
+    const list = Array.isArray(r.ms.list) ? r.ms.list.slice(0, 6) : [];
+    out.ms = {
+      day: dateStr(r.ms.day),
+      g: num(r.ms.g),
+      list: list
+        .filter((m) => m && typeof m.type === 'string')
+        .map((m) => ({ type: str(m.type, 16), goal: Math.max(1, num(m.goal, 1e9)), reward: num(m.reward, 1e5) })),
+      p: {},
+      cl: {},
+    };
+    if (r.ms.p && typeof r.ms.p === 'object') for (const k of Object.keys(r.ms.p).slice(0, 16)) out.ms.p[k] = num(r.ms.p[k], 1e9);
+    if (r.ms.cl && typeof r.ms.cl === 'object') for (const k of Object.keys(r.ms.cl).slice(0, 16)) out.ms.cl[k] = r.ms.cl[k] === true;
+  }
+  out.rv = dateStr(r.rv);
+  out.tu = r.tu === true;
+  return out;
+}
+
+// ─── Aqreqasiya: replikalar → hesab görünüşü ───
+export function emptyAgg() {
+  return {
+    n: 0,
+    c: { e: 0, s: 0 },
+    b: { undo: { e: 0, s: 0 }, bomb: { e: 0, s: 0 }, refresh: { e: 0, s: 0 } },
+    xp: 0,
+    lr: 1,
+    st: { games: 0, totalScore: 0, lines: 0, perfect: 0, blocks: 0, time: 0 },
+    mx: { best: 0, bestCombo: 0, maxLines: 0 },
+    th: new Set(['prism']),
+    lw: { theme: ['prism', 0], name: [null, 0], avatar: [null, 0] },
+    dl: { last: null, streak: 0 },
+    msRecs: [],
+    rv: null,
+    tu: false,
+  };
+}
+
+function lwwWins(a, b) {
+  // b qalib gəlirmi? (vaxt möhürü, bərabərlikdə dəyərin sətir müqayisəsi — deterministik)
+  if (b[1] !== a[1]) return b[1] > a[1];
+  return String(b[0]) > String(a[0]);
+}
+
+export function addToAgg(agg, r) {
+  agg.n++;
+  agg.c.e += r.c.e;
+  agg.c.s += r.c.s;
+  for (const id of BOOSTER_IDS) {
+    agg.b[id].e += r.b[id].e;
+    agg.b[id].s += r.b[id].s;
+  }
+  agg.xp += r.xp;
+  if (r.lr > agg.lr) agg.lr = r.lr;
+  for (const k of ADD_STATS) agg.st[k] += r.st[k];
+  for (const k of MAX_STATS) if (r.mx[k] > agg.mx[k]) agg.mx[k] = r.mx[k];
+  for (const id of r.th) agg.th.add(id);
+  for (const k of LWW_KEYS) if (r.lw[k][1] > 0 && lwwWins(agg.lw[k], r.lw[k])) agg.lw[k] = r.lw[k];
+  // Gündəlik hədiyyə: ən son tarix qalib; bərabərlikdə ən böyük seriya
+  if (r.dl.last && (!agg.dl.last || r.dl.last > agg.dl.last || (r.dl.last === agg.dl.last && r.dl.streak > agg.dl.streak))) {
+    agg.dl = { last: r.dl.last, streak: r.dl.streak };
+  }
+  if (r.ms.day) agg.msRecs.push(r.ms);
+  if (r.rv && (!agg.rv || r.rv > agg.rv)) agg.rv = r.rv;
+  agg.tu = agg.tu || r.tu;
+  return agg;
+}
+
+export function aggregate(replicas, epoch) {
+  const agg = emptyAgg();
+  for (const r of replicas) if (r && r.ep === epoch) addToAgg(agg, r);
+  return agg;
+}
+
+// İki aqreqatı birləşdir (digər cihazlar + bu cihaz)
+export function combineAgg(a, b) {
+  const out = emptyAgg();
+  out.n = a.n + b.n;
+  out.c = { e: a.c.e + b.c.e, s: a.c.s + b.c.s };
+  for (const id of BOOSTER_IDS) out.b[id] = { e: a.b[id].e + b.b[id].e, s: a.b[id].s + b.b[id].s };
+  out.xp = a.xp + b.xp;
+  out.lr = Math.max(a.lr, b.lr);
+  for (const k of ADD_STATS) out.st[k] = a.st[k] + b.st[k];
+  for (const k of MAX_STATS) out.mx[k] = Math.max(a.mx[k], b.mx[k]);
+  out.th = new Set([...a.th, ...b.th]);
+  for (const k of LWW_KEYS) out.lw[k] = a.lw[k][1] > 0 && !(b.lw[k][1] > 0 && lwwWins(a.lw[k], b.lw[k])) ? a.lw[k] : b.lw[k];
+  const dls = [a.dl, b.dl].filter((d) => d.last);
+  out.dl = dls.reduce((best, d) => (!best.last || d.last > best.last || (d.last === best.last && d.streak > best.streak) ? d : best), { last: null, streak: 0 });
+  out.msRecs = a.msRecs.concat(b.msRecs);
+  out.rv = [a.rv, b.rv].filter(Boolean).sort().pop() || null;
+  out.tu = a.tu || b.tu;
+  return out;
+}
+
+// ─── Görünüş köməkçiləri ───
+export function coinsOf(agg) {
+  return Math.max(0, Math.round(BASE.coins + agg.c.e - agg.c.s));
+}
+
+export function boosterOf(agg, id) {
+  return Math.max(0, Math.round((BASE.boosters[id] || 0) + agg.b[id].e - agg.b[id].s));
+}
+
+export function levelFromXp(total) {
+  let level = 1;
+  let rest = Math.max(0, Math.floor(total));
+  while (rest >= xpForLevel(level) && level < 10000) {
+    rest -= xpForLevel(level);
+    level++;
+  }
+  return { level, xp: rest, need: xpForLevel(level) };
+}
+
+export function totalXpFor(level, xp) {
+  let total = xp;
+  for (let l = 1; l < level; l++) total += xpForLevel(l);
+  return total;
+}
+
+// Gündəlik tapşırıqlar: ən son gün; həmin günün kanonik siyahısı ən tez yaradılan qeyddən götürülür
+export function mergeMissions(msRecs) {
+  let day = null;
+  for (const m of msRecs) if (m.day && (!day || m.day > day)) day = m.day;
+  if (!day) return { day: null, list: [] };
+  const recs = msRecs.filter((m) => m.day === day);
+  let canon = null;
+  for (const m of recs) {
+    if (!m.list.length) continue;
+    if (!canon || m.g < canon.g || (m.g === canon.g && JSON.stringify(m.list) < JSON.stringify(canon.list))) canon = m;
+  }
+  if (!canon) return { day, list: [] };
+  const list = canon.list.map((def) => {
+    let progress = 0;
+    let claimed = false;
+    for (const m of recs) {
+      const v = m.p[def.type] || 0;
+      progress = MAX_MISSIONS.has(def.type) ? Math.max(progress, v) : progress + v;
+      if (m.cl[def.type]) claimed = true;
+    }
+    return { type: def.type, goal: def.goal, reward: def.reward, progress: Math.min(def.goal, progress), claimed };
+  });
+  return { day, list };
+}
+
+// Replikada "əhəmiyyətli" irəliləyiş varmı? (qonaq → hesab toqquşması üçün)
+export function hasMeaningfulProgress(agg) {
+  return agg.st.games > 0 || agg.xp > 0 || agg.c.e > 0 || agg.mx.best > 0 || agg.th.size > 1;
+}
+
+// Qısa xülasə (toqquşma pəncərəsində göstərmək üçün)
+export function summary(agg) {
+  const lv = levelFromXp(agg.xp);
+  return { level: lv.level, best: agg.mx.best, coins: coinsOf(agg), games: agg.st.games, themes: agg.th.size };
+}
+
+// Buluddakı sənədi oxu: { epoch, replicas: {rid: replika} }
+export function parseCloudDoc(data) {
+  const epoch = data && Number.isInteger(data.epoch) ? data.epoch : 0;
+  const replicas = {};
+  const devs = data && data.devices && typeof data.devices === 'object' ? data.devices : {};
+  for (const rid of Object.keys(devs).slice(0, 500)) {
+    if (!/^r[a-z0-9]{6,20}$/.test(rid)) continue;
+    replicas[rid] = sanitizeReplica(devs[rid]);
+  }
+  return { epoch, replicas };
+}

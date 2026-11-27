@@ -4,7 +4,7 @@
 
 export const GRID = 8;
 export const SAVE_KEY = 'prizma.save.v1';
-export const VERSION = '1.0.0';
+export const VERSION = '1.1.0';
 
 // Fiqurlar: [ad, nümunə, çəki, səviyyə(tier)]
 // tier 0 = çox kiçik, 3 = böyük/çətin
