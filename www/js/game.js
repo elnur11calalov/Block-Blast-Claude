@@ -830,6 +830,7 @@ export class Game {
     this.undoSnap = null;
     this._refill(false, true);
     this.ui.updateCombo(0, 0);
+    this.ui.updateBest(Math.max(progress.best, this.score));
     this.save();
     this.kick();
   }
