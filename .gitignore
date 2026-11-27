@@ -1,0 +1,7 @@
+node_modules/
+.DS_Store
+*.log
+.idea/
+.vscode/
+# iOS layihəsi Mac-da `npm run ios:init` ilə yaradılır
+ios/

@@ -1,0 +1,33 @@
+{
+  "name": "prizma-block-puzzle",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Prizma — parıltılı, axıcı blok bulmacası (Android / iOS / PWA)",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "start": "npx --yes http-server www -p 8080 -c-1",
+    "android:init": "npx cap add android && npm run assets",
+    "ios:init": "npx cap add ios && npm run assets",
+    "assets": "npx --yes @capacitor/assets@3 generate --assetPath assets --iconBackgroundColor '#170c45' --iconBackgroundColorDark '#170c45' --splashBackgroundColor '#130a3a' --splashBackgroundColorDark '#130a3a'",
+    "sync": "npx cap sync",
+    "android": "npx cap sync android && npx cap open android",
+    "ios": "npx cap sync ios && npx cap open ios",
+    "apk": "npx cap sync android && cd android && ./gradlew assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.3.0",
+    "@capacitor/app": "^8.1.0",
+    "@capacitor/core": "^8.3.0",
+    "@capacitor/haptics": "^8.0.0",
+    "@capacitor/ios": "^8.3.0",
+    "@capacitor/splash-screen": "^8.0.0",
+    "@capacitor/status-bar": "^8.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.3.0"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "type": "module"
+}
