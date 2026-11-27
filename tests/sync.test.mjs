@@ -265,3 +265,14 @@ test('combineAgg aggregate ilə eyni nəticəni verir', () => {
   assert.equal(all.xp, comb.xp);
   assert.deepEqual([...all.th].sort(), [...comb.th].sort());
 });
+
+test('başqa cihazın yeni epoxası qəbul edilir, gözləyən yerli sıfırlama ləğv olunur', async () => {
+  const { progress } = await import('../www/js/progress.js');
+  progress.addCoins(40);
+  progress.m.s.meta.needsOverwrite = true;
+  const cloudRep = sanitizeReplica({ ep: 5, c: { e: 7, s: 0 } });
+  progress.applyCloud({ epoch: 5, replicas: { rcloud0001: cloudRep } });
+  assert.equal(progress.s.epoch, 5);
+  assert.equal(progress.meta.needsOverwrite, false);
+  assert.equal(progress.coins, BASE.coins + 7);
+});

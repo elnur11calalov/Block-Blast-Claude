@@ -281,7 +281,10 @@ class Progress {
   applyCloud(cloud) {
     const s = this.m.s;
     if (cloud.epoch > s.epoch) {
+      // Başqa cihaz hesabı sıfırlayıb/əvəz edib: onun qərarı qəbul edilir, gözləyən
+      // yerli sıfırlama (needsOverwrite) ləğv olunur ki, digər cihazların məlumatı silinməsin
       const next = { ...s, epoch: cloud.epoch, rid: newReplicaId(), me: emptyReplica(cloud.epoch), others: {} };
+      next.meta = { ...s.meta, dirty: false, needsOverwrite: false };
       next.me.tu = s.me.tu;
       this.m = new ProfileModel(next);
       this.m.setOthers(cloud.replicas);
