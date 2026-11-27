@@ -92,7 +92,9 @@ Tələblər: Node.js 22+, Android üçün Android Studio (JDK 21), iOS üçün M
 
 ```bash
 npm install          # asılılıqlar
-npm test             # məntiq testləri
+npm test             # məntiq testləri (sinxron, profil, adlar, i18n)
+npm run test:rules   # Firestore Security Rules testləri (emulyator, Java 21)
+npm run test:e2e     # iki cihazlı uçdan-uca sinxron testi (emulyator + Chromium)
 npm start            # brauzerdə: http://localhost:8765
 
 # Android
