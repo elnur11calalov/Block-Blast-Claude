@@ -189,9 +189,15 @@ if (Cap && Cap.isNativePlatform && Cap.isNativePlatform()) {
   } catch {
     /* plugin yoxdur */
   }
-} else if ('serviceWorker' in navigator && location.protocol === 'https:') {
-  // Oflayn rejim (PWA)
-  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+} else {
+  // Oflayn rejim (PWA) — sandbox/iframe mühitində icazə olmaya bilər
+  window.addEventListener('load', () => {
+    try {
+      if (location.protocol === 'https:' && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+    } catch {
+      /* dəstəklənmir */
+    }
+  });
 }
 
 // ─── Başlanğıc ───
