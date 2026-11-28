@@ -14,7 +14,7 @@ export function evaluate(metrics, unlocked, claimed, groups = ACHIEVEMENT_GROUPS
     g.tiers.forEach(([goal, coins, xp], i) => {
       const id = achId(g.id, i);
       const isUnlocked = unlocked.has(id) || value >= goal;
-      out.push({ id, group: g.id, icon: g.icon, tier: i + 1, tiers: g.tiers.length, goal, coins, xp, value, reached: value >= goal, unlocked: isUnlocked, claimed: claimed.has(id) });
+      out.push({ id, group: g.id, icon: g.icon, color: g.color || '#9a78ff', tier: i + 1, tiers: g.tiers.length, goal, coins, xp, value, reached: value >= goal, unlocked: isUnlocked, claimed: claimed.has(id) });
     });
   }
   return out;
@@ -36,6 +36,6 @@ export function groupSummary(list) {
     const claimable = items.filter((a) => a.unlocked && !a.claimed);
     const next = items.find((a) => !a.unlocked) || null;
     const done = items.filter((a) => a.unlocked).length;
-    return { id, icon: items[0].icon, items, claimable, next, done, total: items.length, value: items[0].value };
+    return { id, icon: items[0].icon, color: items[0].color, items, claimable, next, done, total: items.length, value: items[0].value };
   });
 }

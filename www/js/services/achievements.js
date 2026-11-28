@@ -19,6 +19,8 @@ function metrics() {
     themes: v.th.size,
     hours: Math.floor((st.time || 0) / 3600),
     friends: st.friends || 0,
+    sounds: progress.soundCount(),
+    weekly: st.weekly || 0,
   };
 }
 

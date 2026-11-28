@@ -83,7 +83,7 @@ export function safePhotoUrl(url) {
 export function avatarHTML(avatarId, photo, cls = '') {
   const url = avatarId === 'g' ? safePhotoUrl(photo) : '';
   const base = avatarSvg(avatarId === 'g' || !avatarId ? 'a0' : avatarId);
-  const img = url ? `<img src="${url}" alt="" referrerpolicy="no-referrer" decoding="async" onerror="this.remove()">` : '';
+  const img = url ? `<img src="${url}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : '';
   return `<span class="avatar ${cls}">${base}${img}</span>`;
 }
 
@@ -91,3 +91,38 @@ export function avatarHTML(avatarId, photo, cls = '') {
 export const GOOGLE_G = `<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.8 6C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.5 5.8c4.4-4 6.8-10 6.8-17.2z"/><path fill="#FBBC05" d="M10.5 28.7A14.5 14.5 0 0 1 9.5 24c0-1.6.3-3.2.8-4.7l-7.8-6A24 24 0 0 0 0 24c0 3.9.9 7.5 2.6 10.7l7.9-6z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.8 2.3-8.4 2.3-6.3 0-11.6-4.2-13.5-9.9l-7.9 6C6.6 42.6 14.6 48 24 48z"/></svg>`;
 
 export const CLOUD_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18.5h10.5a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.6 9.6 4.5 4.5 0 0 0 7 18.5z"/></svg>`;
+
+// ─── Uğur ikonları (dolu, iki tonlu — medalların içində ağ rəngdə görünür) ───
+const F = (body) => `<svg viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
+export const ACH_ICON = {
+  // oyun pultu
+  games: F('<path d="M7.2 7h9.6a4.7 4.7 0 0 1 4.5 3.4l1 3.8a3.2 3.2 0 0 1-5.4 3.1L15 15.4H9l-1.9 1.9a3.2 3.2 0 0 1-5.4-3.1l1-3.8A4.7 4.7 0 0 1 7.2 7z" fill="currentColor"/><path d="M7.5 9.6v3.6M5.7 11.4h3.6" stroke="#000" stroke-opacity=".35" stroke-width="1.8" stroke-linecap="round"/><circle cx="16" cy="10.4" r="1.1" fill="#000" fill-opacity=".35"/><circle cx="17.9" cy="12.4" r="1.1" fill="#000" fill-opacity=".35"/>'),
+  // tac
+  score: F('<path d="M3 8.2l4.7 3.9L12 4.6l4.3 7.5L21 8.2 19.3 18H4.7z" fill="currentColor"/><path d="M4.5 20.5h15" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="14" r="1.6" fill="#000" fill-opacity=".3"/>'),
+  // təmizlənən xətlər (şüa)
+  lines: F('<rect x="2.5" y="4" width="19" height="4.2" rx="1.6" fill="currentColor"/><rect x="2.5" y="10" width="19" height="4.2" rx="1.6" fill="currentColor" fill-opacity=".55"/><rect x="2.5" y="16" width="19" height="4.2" rx="1.6" fill="currentColor"/><path d="M12 1.8v20.4" stroke="#000" stroke-opacity=".25" stroke-width="1.4"/>'),
+  // alov
+  combo: F('<path d="M12 2.5c.9 3.6 5.6 5.5 5.6 11a5.6 5.6 0 0 1-11.2 0c0-2.9 1.7-4.4 2.3-6.6 1 1.4 1.8 1.9 2.6 2.1-.3-2.4.2-4.6.7-6.5z" fill="currentColor"/><path d="M12 12.5c.5 1.6 2.6 2.4 2.6 4.6a2.6 2.6 0 0 1-5.2 0c0-1.3.8-1.9 1.1-2.9.4.6.8.8 1.2.9-.1-1 0-1.8.3-2.6z" fill="#000" fill-opacity=".28"/>'),
+  // ildırım (bir gedişdə çox xətt)
+  multi: F('<path d="M13.8 1.8 4.6 13.4h6.2L9.6 22.2l9.6-12.1h-6.3z" fill="currentColor"/><path d="M13.8 1.8 11 10.1h7.9" fill="none" stroke="#000" stroke-opacity=".2" stroke-width="1.2"/>'),
+  // parıltılar (təmiz taxta)
+  perfect: F('<path d="M10 2.5l1.9 5.6 5.6 1.9-5.6 1.9L10 17.5l-1.9-5.6L2.5 10l5.6-1.9z" fill="currentColor"/><path d="M18.5 13.5l.95 2.55 2.55.95-2.55.95-.95 2.55-.95-2.55L15 17l2.55-.95z" fill="currentColor" fill-opacity=".75"/><path d="M18 2.8l.6 1.6 1.6.6-1.6.6-.6 1.6-.6-1.6-1.6-.6 1.6-.6z" fill="currentColor" fill-opacity=".75"/>'),
+  // təqvim + ulduz
+  daily: F('<rect x="3" y="4.5" width="18" height="16.5" rx="3.5" fill="currentColor"/><rect x="3" y="4.5" width="18" height="5" rx="2.5" fill="#000" fill-opacity=".22"/><path d="M8 2.5v4M16 2.5v4" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="m12 11.3 1.2 2.4 2.6.4-1.9 1.8.5 2.6-2.4-1.3-2.4 1.3.5-2.6-1.9-1.8 2.6-.4z" fill="#000" fill-opacity=".32"/>'),
+  // ürək (sadiq oyunçu — ardıcıl günlər)
+  streak: F('<path d="M12 21s-8.8-5.3-8.8-11.3A4.8 4.8 0 0 1 12 7a4.8 4.8 0 0 1 8.8 2.7C20.8 15.7 12 21 12 21z" fill="currentColor"/><path d="M7.2 9.2a2.4 2.4 0 0 1 2.2-1.6" stroke="#fff" stroke-opacity=".7" stroke-width="1.6" stroke-linecap="round" fill="none"/>'),
+  // rütbə (səviyyə)
+  level: F('<path d="M12 2.5l8 4v6.2c0 4.6-3.4 7.9-8 9.3-4.6-1.4-8-4.7-8-9.3V6.5z" fill="currentColor"/><path d="m8 10.5 4-2.6 4 2.6M8 14.5l4-2.6 4 2.6" stroke="#000" stroke-opacity=".32" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" fill="none"/>'),
+  // palitra
+  themes: F('<path d="M12 2.8a9.2 9.2 0 1 0 0 18.4c1.5 0 2.1-1 1.6-2.2-.5-1.3.4-2.5 1.9-2.5H18a3.2 3.2 0 0 0 3.2-3.2C21.2 7.1 17.1 2.8 12 2.8z" fill="currentColor"/><circle cx="7.4" cy="11" r="1.6" fill="#000" fill-opacity=".3"/><circle cx="10" cy="6.9" r="1.6" fill="#000" fill-opacity=".3"/><circle cx="15.1" cy="7.1" r="1.6" fill="#000" fill-opacity=".3"/>'),
+  // qum saatı
+  time: F('<path d="M6 2.5h12v3.2c0 2.6-2.3 4.5-4.2 6.3 1.9 1.8 4.2 3.7 4.2 6.3v3.2H6v-3.2c0-2.6 2.3-4.5 4.2-6.3C8.3 10.2 6 8.3 6 5.7z" fill="currentColor"/><path d="M9 19.5c.6-1.6 1.8-2.4 3-2.4s2.4.8 3 2.4zM9.3 6.5h5.4c-.5 1.2-1.6 2.1-2.7 3-1.1-.9-2.2-1.8-2.7-3z" fill="#000" fill-opacity=".28"/>'),
+  // dostlar
+  social: F('<circle cx="8.5" cy="8" r="3.6" fill="currentColor"/><circle cx="16.5" cy="9" r="3" fill="currentColor" fill-opacity=".7"/><path d="M1.8 20.5a6.7 6.7 0 0 1 13.4 0z" fill="currentColor"/><path d="M14.6 14.6a5.6 5.6 0 0 1 7.6 5.9h-5.5" fill="currentColor" fill-opacity=".7"/>'),
+  // həftəlik tapşırıqlar (sandıq)
+  weekly: F('<path d="M3 10h18v9.5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="currentColor"/><path d="M3 10a6 6 0 0 1 6-6h6a6 6 0 0 1 6 6z" fill="currentColor" fill-opacity=".7"/><rect x="10" y="8.5" width="4" height="5.5" rx="1.2" fill="#000" fill-opacity=".35"/><path d="M3 10h18" stroke="#000" stroke-opacity=".25" stroke-width="1.4"/>'),
+  // səs paketləri (nota)
+  sounds: F('<path d="M9 17.5V5.6l11-2.1v11.8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><circle cx="6.3" cy="17.6" r="3.3" fill="currentColor"/><circle cx="17.3" cy="15.4" r="3.3" fill="currentColor"/><path d="M9 9.2l11-2.1" stroke="currentColor" stroke-width="2.4"/>'),
+  // kubok
+  trophy: F('<path d="M7 3h10v6.5a5 5 0 0 1-10 0z" fill="currentColor"/><path d="M7 5H4a3.3 3.3 0 0 0 3.6 4.4M17 5h3a3.3 3.3 0 0 1-3.6 4.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M10.5 14h3v3.5h-3z" fill="currentColor"/><rect x="7" y="17.5" width="10" height="3.5" rx="1.2" fill="currentColor"/><path d="M9.5 5.2v4" stroke="#fff" stroke-opacity=".55" stroke-width="1.6" stroke-linecap="round"/>'),
+};

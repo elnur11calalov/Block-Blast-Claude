@@ -1,5 +1,5 @@
 // Liderbord (bu ay / hər zaman / dostlar) və geniş statistika ekranı
-import { ICON, avatarHTML, GOOGLE_G } from './icons.js';
+import { ICON, ACH_ICON, avatarHTML, GOOGLE_G } from './icons.js';
 import { t, fmt } from './i18n.js';
 import { progress } from './progress.js';
 import { audio } from './audio.js';
@@ -113,58 +113,130 @@ function drawRecentChart(wrap, games, best) {
 }
 
 const ROMAN = ['I', 'II', 'III', 'IV', 'V'];
-const TIER_CLS = ['t1', 't2', 't3', 't4', 't4'];
+const TIERS = ['bronze', 'silver', 'gold', 'diamond'];
+
+// Qrup rəngindən çalarlar (CSS color-mix köhnə WebView-larda yoxdur — JS-də hesablanır)
+const tintCache = new Map();
+export function tint(hex) {
+  let v = tintCache.get(hex);
+  if (v) return v;
+  const n = parseInt(String(hex).replace('#', ''), 16) || 0x9a78ff;
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  const mixc = (k, to) => [r, g, b].map((c) => Math.round(c + (to - c) * k)).join(',');
+  v = `--c:${hex};--cl:rgb(${mixc(0.45, 255)});--cd:rgb(${mixc(0.4, 0)});--ca:rgba(${r},${g},${b},0.3);--cb:rgba(${r},${g},${b},0.1);--cs:rgba(${r},${g},${b},0.5)`;
+  tintCache.set(hex, v);
+  return v;
+}
 
 function achName(a) {
   return `${t('ach_' + a.group)} ${ROMAN[a.tier - 1]}`;
 }
 
+// Medal: xarici halqa — dərəcə (bürünc/gümüş/qızıl/almaz), daxili disk — qrupun rəngi və ikonu
+export function medalHTML(a, cls = '', attrs = '') {
+  const tier = TIERS[Math.min(TIERS.length, a.tier) - 1];
+  return `<span class="medal m-${tier}${a.unlocked ? '' : ' locked'} ${cls}" style="${tint(a.color)}" ${attrs}><i class="md-core">${ACH_ICON[a.icon] || ACH_ICON.trophy}</i>${
+    a.unlocked ? '' : `<i class="md-lock">${ICON.lock}</i>`
+  }</span>`;
+}
+
 const methods = {
-  // ─── Uğurlar: kolleksiya + qruplar ───
+  // ─── Uğurlar: başlıq kartı, kolleksiya, qruplar (alına bilənlər yuxarıda) ───
   openAchievements() {
     const body = el(`<div class="ach"></div>`);
+    let popGroup = null;
     const render = () => {
       const list = achievements.list();
-      const groups = achievements.summary();
-      const unlocked = list.filter((a) => a.unlocked).length;
+      const unlocked = list.filter((a) => a.unlocked);
+      const ready = list.filter((a) => a.unlocked && !a.claimed);
+      const readyCoins = ready.reduce((n, a) => n + a.coins, 0);
+      const tierCount = TIERS.map((_, i) => unlocked.filter((a) => a.tier === i + 1).length);
+      const pctAll = (unlocked.length / list.length) * 100;
+      // Qrupların sırası: alına bilənlər → irəliləyiş faizinə görə → tamamlananlar
+      const groups = achievements.summary().map((g) => {
+        const target = g.claimable.length ? g.claimable[0] : g.next;
+        return { ...g, target, pct: target ? Math.min(100, (g.value / target.goal) * 100) : 100 };
+      });
+      const rank = (g) => (g.claimable.length ? 0 : g.next ? 1 : 2);
+      groups.sort((a, b) => rank(a) - rank(b) || (rank(a) === 1 ? b.pct - a.pct : 0));
       body.innerHTML = `
-        <div class="ach-head"><b>${t('achProgress', { a: unlocked, b: list.length })}</b>
-          <div class="xp"><i style="width:${(unlocked / list.length) * 100}%"></i></div></div>
-        <h3>${t('achCollection')}</h3>
-        <div class="ach-medals">${list
-          .map((a) => `<span class="medal ${TIER_CLS[a.tier - 1]}${a.unlocked ? '' : ' locked'}" title="${esc(achName(a))}">${ICON[a.icon] || ICON.star}</span>`)
-          .join('')}</div>
+        <div class="ach-hero">
+          <div class="ah-cup">${ACH_ICON.trophy}<i class="ah-ray"></i></div>
+          <div class="ah-info">
+            <div class="ah-count"><b>${unlocked.length}</b><span>/ ${list.length}</span></div>
+            <small>${t('achUnlockedLabel')}</small>
+            <div class="ah-bar"><i style="width:${pctAll}%"></i></div>
+            <div class="ah-tiers">${TIERS.map((tr, i) => `<span class="ah-t m-${tr}"><i></i>${tierCount[i]}</span>`).join('')}</div>
+          </div>
+        </div>
+        ${
+          ready.length > 1
+            ? `<button class="ach-claim-all">${ICON.gift}<span>${t('achClaimAll', { n: ready.length })}</span><em>${ICON.gem}+${fmt(readyCoins)}</em></button>`
+            : ''
+        }
         <div class="ach-groups">${groups
           .map((g) => {
             const cur = g.claimable[0] || g.next || g.items[g.items.length - 1];
-            // Alına bilən uğurda zolaq həmin uğurun hədəfini göstərir (dolu)
-            const target = g.claimable.length ? cur : g.next;
-            const pct = target ? Math.min(100, (g.value / target.goal) * 100) : 100;
-            const pips = g.items.map((a) => `<i class="${a.unlocked ? 'on ' + TIER_CLS[a.tier - 1] : ''}"></i>`).join('');
-            const action = g.claimable.length
-              ? `<button class="m-claim" data-id="${cur.id}">${ICON.gem}<span>${cur.coins}</span></button>`
+            const isReady = g.claimable.length > 0;
+            const done = !g.next && !isReady;
+            const steps = g.items
+              .map((a) => `<i class="st-${TIERS[Math.min(4, a.tier) - 1]}${a.unlocked ? ' on' : ''}${a.unlocked && !a.claimed ? ' rd' : ''}">${ROMAN[a.tier - 1]}</i>`)
+              .join('');
+            const action = isReady
+              ? `<button class="ach-get" data-id="${cur.id}"><b>${t('collect')}</b><span>${ICON.gem}${fmt(cur.coins)}</span></button>`
               : g.next
-                ? `<span class="ach-reward">${ICON.gem}${g.next.coins}</span>`
+                ? `<span class="ach-reward"><b>${ICON.gem}${fmt(g.next.coins)}</b>${g.next.xp ? `<small>+${fmt(g.next.xp)} XP</small>` : ''}</span>`
                 : `<span class="ach-done">${ICON.check}</span>`;
-            return `<div class="ach-row${g.claimable.length ? ' ready' : ''}">
-              <span class="medal ${TIER_CLS[cur.tier - 1]}${cur.unlocked ? '' : ' locked'}">${ICON[g.icon] || ICON.star}</span>
-              <div class="ach-main"><b>${esc(achName(cur))}</b><small>${t('achd_' + g.id, { n: fmt(cur.goal) })}</small>
-                <div class="ach-bar"><i style="width:${pct}%"></i><span>${target ? `${fmt(Math.min(g.value, target.goal))} / ${fmt(target.goal)}` : t('achAllDone')}</span></div>
-                <div class="ach-pips">${pips}</div></div>
+            return `<div class="ach-card${isReady ? ' ready' : ''}${done ? ' done' : ''}" data-g="${g.id}" style="${tint(g.color)}">
+              ${medalHTML({ ...cur, unlocked: cur.unlocked }, popGroup === g.id ? 'pop' : '')}
+              <div class="ach-main">
+                <div class="ach-title"><b>${esc(t('ach_' + g.id))}</b><em>${ROMAN[cur.tier - 1]}</em></div>
+                <small>${t('achd_' + g.id, { n: fmt(cur.goal) })}</small>
+                <div class="ach-bar"><i style="width:${g.pct}%"></i><span>${g.target ? `${fmt(Math.min(g.value, g.target.goal))} / ${fmt(g.target.goal)}` : t('achAllDone')}</span></div>
+                <div class="ach-steps">${steps}</div>
+              </div>
               ${action}
             </div>`;
           })
-          .join('')}</div>`;
-      body.querySelectorAll('.m-claim').forEach((b) =>
+          .join('')}</div>
+        <h3 class="ach-h">${ACH_ICON.trophy}<span>${t('achCollection')}</span></h3>
+        <div class="ach-medals">${list.map((a) => medalHTML(a, 'sm', `data-id="${a.id}"`)).join('')}</div>`;
+      popGroup = null;
+      const claimOne = (id, btn) => {
+        const a = achievements.claim(id);
+        if (!a) return null;
+        if (btn) this.flyCoins(btn, 6);
+        return a;
+      };
+      const after = () => {
+        audio.reward();
+        haptics.success();
+        render();
+        this._updateHome && this._updateHome();
+        if (this._profileBody) this._renderProfile();
+      };
+      body.querySelectorAll('.ach-get').forEach((b) =>
         tap(b, () => {
-          const a = achievements.claim(b.dataset.id);
+          const a = claimOne(b.dataset.id, b);
           if (!a) return;
-          audio.reward();
-          haptics.success();
-          this.flyCoins(b, 6);
-          render();
-          this._updateHome && this._updateHome();
-          if (this._profileBody) this._renderProfile();
+          popGroup = a.group;
+          after();
+        })
+      );
+      const all = $('.ach-claim-all', body);
+      if (all)
+        tap(all, () => {
+          let n = 0;
+          for (const a of achievements.list().filter((x) => x.unlocked && !x.claimed)) if (claimOne(a.id)) n++;
+          if (!n) return;
+          this.flyCoins(all, 10);
+          after();
+        });
+      // Kolleksiyadakı nişana toxunanda — adı və şərti
+      body.querySelectorAll('.ach-medals .medal').forEach((m) =>
+        m.addEventListener('click', () => {
+          const a = achievements.list().find((x) => x.id === m.dataset.id);
+          if (a) this.toast(`<b>${esc(achName(a))}</b> · ${t('achd_' + a.group, { n: fmt(a.goal) })}`);
         })
       );
     };
@@ -172,14 +244,36 @@ const methods = {
     this.modal({ title: t('achievements'), body, cls: 'ach-modal' });
   },
 
-  // Yeni açılan uğurlar üçün bildiriş
+  // Yeni açılan uğurlar: medal ilə yuxarıdan sürüşən lövhə (bir neçəsi ardıcıl)
   achievementToast(list) {
     if (!list || !list.length) return;
-    if (list.length > 2) this.toast(t('achUnlockedN', { n: list.length }), 'trophy');
-    else list.forEach((a, i) => setTimeout(() => this.toast(t('achUnlocked', { name: esc(achName(a)) }), 'trophy'), i * 900));
+    // Çox uğur birdən açılırsa — bir lövhə (sayı ilə), az olsa — hər biri ardıcıl
+    const show = list.length > 2 ? [list[list.length - 1]] : list;
+    show.forEach((a, i) => setTimeout(() => this._achBanner(a, list.length > 2 ? list.length : 0), i * 1700));
     audio.levelUp();
     haptics.success();
     this._updateHome && this._updateHome();
+  },
+
+  _achBanner(a, total) {
+    let root = document.getElementById('achBanners');
+    if (!root) {
+      root = el(`<div id="achBanners" aria-live="polite"></div>`);
+      document.body.appendChild(root);
+    }
+    const n = el(`<div class="ach-banner" style="${tint(a.color)}">${medalHTML({ ...a, unlocked: true })}
+      <div class="ab-txt"><small>${total ? t('achUnlockedN', { n: total }) : t('achUnlockedLabel2')}</small><b>${esc(achName(a))}</b></div>
+      <em class="ab-rw">${ICON.gem}+${fmt(a.coins)}</em></div>`);
+    n.addEventListener('click', () => {
+      n.classList.remove('show');
+      if (!this.hasModal()) this.openAchievements();
+    });
+    root.appendChild(n);
+    requestAnimationFrame(() => n.classList.add('show'));
+    setTimeout(() => {
+      n.classList.remove('show');
+      setTimeout(() => n.remove(), 400);
+    }, 2900);
   },
 
   // ─── Geniş statistika ───

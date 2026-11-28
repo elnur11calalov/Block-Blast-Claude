@@ -247,18 +247,29 @@ export class Game {
     return mode !== 'daily' || s.dailyKey === dailyKey();
   }
 
+  // Gündəlik çağırış: hesab üzrə gündə yalnız 1 cəhd.
+  // 'resume' — bu cihazda yarımçıq oyun var; 'new' — bu gün hələ cəhd edilməyib; 'done' — cəhd istifadə olunub
+  dailyState() {
+    if (this.hasSave('daily')) return 'resume';
+    return progress.dailyAttempted(dailyKey()) ? 'done' : 'new';
+  }
+
   // Bu rejimin rekordu (HUD və "yeni rekord" üçün)
   modeBest() {
     return this.isDaily ? progress.dailyBest(this.dailyKey) : progress.best;
   }
 
   newGame(mode = 'classic') {
+    // Bugünkü gündəlik cəhd artıq istifadə olunubsa — ikinci cəhd yoxdur
+    if (mode === 'daily' && progress.dailyAttempted(dailyKey())) return false;
     this._cancelTimers();
     this.mode = mode;
     if (mode === 'daily') {
       this.dailyKey = dailyKey();
       this.seq = new SequenceGenerator(dailySeed(this.dailyKey));
       this.setIndex = 0;
+      // Cəhd başladığı an qeyd olunur (buluda da gedir) — çıxıb yenidən başlamaq olmur
+      progress.markDailyAttempt(this.dailyKey);
     }
     this.finished = false;
     this.board.reset();
@@ -290,6 +301,7 @@ export class Game {
     this.ui.updateBest(progress.best);
     this.save();
     this.kick();
+    return true;
   }
 
   _setupTutorial() {
@@ -370,7 +382,8 @@ export class Game {
   }
 
   save() {
-    if (this.state !== 'play') return;
+    // Bitmiş oyun (dirçəlişsiz) yaddaşa yazılmır — gündəlik cəhd təkrar açılmasın
+    if (this.state !== 'play' || this.finished) return;
     storage.set(this._saveKey(), {
       v: 1,
       mode: this.mode,
@@ -820,13 +833,16 @@ export class Game {
 
   _finishGame() {
     this.finished = true;
-    const isRecord = this.isDaily ? progress.setDailyBest(this.dailyKey, this.score) : progress.setBest(this.score);
+    // Gündəlik çağırışda tək cəhd var — "yeni rekord" lenti yalnız klassik rejimdə
+    if (this.isDaily) progress.setDailyBest(this.dailyKey, this.score);
+    const isRecord = this.isDaily ? false : progress.setBest(this.score);
     // Gündəlik çağırış: günün ilk bitmiş oyunu üçün bonus
     let dailyBonus = 0;
     if (this.isDaily && progress.markDailyPlayed(this.dailyKey)) {
       dailyBonus = DAILY_BONUS;
       rewards.grant('daily_challenge', { coins: DAILY_BONUS });
       progress.addXp(DAILY_BONUS_XP);
+      progress.missionEvent('dailyc', 1);
     }
     // statistika
     if (!this.gameCounted) {

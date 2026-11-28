@@ -254,3 +254,18 @@ test('gündəlik liderbord: bu gün və dünən yazıla bilər, köhnə/gələc�
   await assertFails(setDoc(doc(a, `leaderboards/${dayKey(new Date(now.getTime() + 2 * 86400000))}/entries/alice`), entry()));
   await assertSucceeds(getDoc(doc(db(null), `leaderboards/${dayKey(now)}/entries/alice`)));
 });
+
+test('gündəlik liderbord: gündə 1 cəhd — ilk nəticədən sonra xal artırıla bilməz, ad dəyişə bilər', async () => {
+  const a = db('alice');
+  const ref = doc(a, `leaderboards/${dayKey(new Date())}/entries/alice`);
+  await assertSucceeds(setDoc(ref, entry({ score: 3000 })));
+  // 15 saniyə qaydası burada rol oynamasın: "at" keçmişə çəkilir
+  await env.withSecurityRulesDisabled((c) => updateDoc(doc(c.firestore(), `leaderboards/${dayKey(new Date())}/entries/alice`), { at: Timestamp.fromMillis(Date.now() - 60000) }));
+  await assertFails(setDoc(ref, entry({ score: 9000 })));
+  await assertSucceeds(updateDoc(ref, { name: 'Yeni ad', at: serverTimestamp() }));
+  // aylıq liderbordda isə daha yüksək xal yazıla bilər
+  const mref = doc(a, `leaderboards/${month()}/entries/alice`);
+  await assertSucceeds(setDoc(mref, entry({ score: 3000 })));
+  await env.withSecurityRulesDisabled((c) => updateDoc(doc(c.firestore(), `leaderboards/${month()}/entries/alice`), { at: Timestamp.fromMillis(Date.now() - 60000) }));
+  await assertSucceeds(setDoc(mref, entry({ score: 9000 })));
+});

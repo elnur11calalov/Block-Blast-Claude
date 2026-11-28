@@ -1,8 +1,8 @@
 // İstifadəçi interfeysi (DOM): ana menyu, HUD, modallar, bildirişlər
-import { ICON } from './icons.js';
+import { ICON, ACH_ICON } from './icons.js';
 import { t, fmt, LANGS, getLang } from './i18n.js';
 import { progress } from './progress.js';
-import { THEMES, THEME_BY_ID, BOOSTERS, REVIVE_PRICE, DAILY_REWARDS, VERSION } from './config.js';
+import { THEMES, THEME_BY_ID, BOOSTERS, REVIVE_PRICE, DAILY_REWARDS, VERSION, SOUND_PACKS, SOUND_BY_ID, WEEKLY_CHEST } from './config.js';
 import { audio } from './audio.js';
 import { haptics } from './haptics.js';
 import { drawThemePreview } from './renderer.js';
@@ -13,6 +13,18 @@ import { dailyKey } from './generator.js';
 import { achievements } from './services/achievements.js';
 
 const DAILY_BONUS_SHOWN = 60;
+// Səs paketlərinin rəngi (kartdakı ikon)
+const PACK_COLORS = { prism: '#b77bff', crystal: '#3fd0ff', marimba: '#ff9a2b', arcade: '#f5c400', zen: '#ff5f6d', synth: '#ff3df2' };
+const LEAF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20c0-8.5 5.3-14.6 15-16 0 10.4-6.1 15.6-14 15.6z" fill="currentColor"/><path d="M5.5 19.5l8-8" stroke="#000" stroke-opacity=".3" stroke-width="1.8" stroke-linecap="round"/></svg>';
+const PACK_ICON = () => ({ prism: ACH_ICON.perfect, crystal: ACH_ICON.sounds, marimba: ICON.music, arcade: ACH_ICON.games, zen: LEAF, synth: ICON.motion });
+
+// Növbəti gündəlik çağırışa (UTC gecə yarısı) qalan vaxt: "5:07"
+export function timeToUtcMidnight(now = Date.now()) {
+  const d = new Date(now);
+  const next = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1);
+  const s = Math.max(0, Math.floor((next - now) / 1000));
+  return `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}`;
+}
 
 export class UI {
   constructor() {
@@ -51,10 +63,19 @@ export class UI {
       if (type === 'boosters') this.updateBoosters();
       if (type === 'levelup') this.levelUp(data);
       if (type === 'mission') this.missionDone(data);
+      if (type === 'weekly') this.toast(t('weeklyDone'), 'calendar');
     });
     this.updateCoins();
     this.updateBoosters();
     this.renderHome();
+    // Ekran ölçüsü dəyişəndə (fırlatma, klaviatura, pəncərə) menyunu yenidən sığdır
+    // Gündəlik çağırışın geri sayımı və gün dəyişməsi (UTC gecə yarısı) ana menyuda görünsün
+    setInterval(() => {
+      if (this.screen === 'home' && !document.hidden) this._updateHome();
+    }, 30000);
+    const refit = () => requestAnimationFrame(() => this.fitHome());
+    window.addEventListener('resize', refit);
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', refit);
   }
 
   // ─── Mətnləri yenilə (dil dəyişəndə) ───
@@ -264,6 +285,7 @@ export class UI {
     if (force || this._homeKey !== key || !$('.home-play', home)) {
       this._homeKey = key;
       this._homeParts = {};
+      this._fitKey = null;
       home.innerHTML = `
       <div class="home-top">
         <div class="slot slot-chip"></div>
@@ -317,7 +339,10 @@ export class UI {
   _updateHome() {
     const home = $('#home');
     if (!$('.home-play', home)) return;
-    this._setHomePart('.slot-chip', this.profileChipHTML(), (n) => tap($('#btnProfile', n), () => this.openProfile()));
+    if (!this.updateProfileChip()) {
+      this._homeParts['.slot-chip'] = null;
+      this._setHomePart('.slot-chip', this.profileChipHTML(), (n) => tap($('#btnProfile', n), () => this.openProfile()));
+    }
     const daily = progress.dailyStatus();
     this._setHomePart('.slot-gift', daily.available ? `<button class="gift-fab" id="btnGift">${ICON.gift}<em class="dot">!</em></button>` : '', (n) =>
       tap($('#btnGift', n), () => this.openDaily())
@@ -330,7 +355,7 @@ export class UI {
     const best = $('#homeBest', home);
     const b = fmt(progress.best);
     if (best.textContent !== b) best.textContent = b;
-    const ready = progress.missionsReady();
+    const ready = progress.missionsReady() + progress.weeklyReady();
     const dot = $('.home-nav [data-act="missions"] .dot', home);
     dot.hidden = !ready;
     dot.textContent = ready || '';
@@ -339,17 +364,84 @@ export class UI {
     pdot.hidden = !achReady;
     pdot.textContent = achReady || '';
     this.updateSyncStatus();
+    this.fitHome();
+  }
+
+  // Ana menyu hər ekrana sığsın: məzmun daşırsa, mərhələ-mərhələ yığcamlaşdır.
+  // Ölçmə yalnız menyu dəyişəndə / ekran ölçüsü dəyişəndə aparılır (ucuzdur).
+  fitHome() {
+    const home = $('#home');
+    if (!home || !$('.home-play', home)) return;
+    const LEVELS = ['fit1', 'fit2', 'fit3', 'fit4'];
+    const key = `${window.innerWidth}x${window.innerHeight}|${home.childElementCount}|${Object.values(this._homeParts || {}).join('').length}`;
+    if (this._fitKey === key) return;
+    this._fitKey = key;
+    home.classList.remove(...LEVELS, 'fit-scroll');
+    const over = () => home.scrollHeight - home.clientHeight > 1;
+    for (const c of LEVELS) {
+      if (!over()) return;
+      home.classList.add(c);
+    }
+    if (over()) home.classList.add('fit-scroll');
   }
 
   _homeDaily() {
     const key = dailyKey();
     const best = progress.dailyBest(key);
     const played = progress.dailyPlayed(key);
-    const inProgress = this.game && this.game.hasSave('daily');
-    const sub = inProgress ? t('dailyContinue') : best ? t('dailyYourBest', { n: fmt(best) }) : t('dailySame');
+    const st = this.game ? this.game.dailyState() : 'new';
+    // Cəhd istifadə olunub: düymə nəticəni və növbəti çağırışa qalan vaxtı göstərir
+    if (st === 'done') {
+      return `<button class="btn-daily done" id="btnDaily">${ICON.calendar}<span class="bd-txt"><b>${t('dailyChallenge')}</b><small>${t('dailyDoneSub', {
+        n: fmt(best),
+      })}</small></span><em class="bd-next">${ICON.lock}<span class="bd-cd">${timeToUtcMidnight()}</span></em></button>`;
+    }
+    const sub = st === 'resume' ? t('dailyContinue') : t('dailySame');
     return `<button class="btn-daily" id="btnDaily">${ICON.calendar}<span class="bd-txt"><b>${t('dailyChallenge')}</b><small>${sub}</small></span>${
       played ? `<i class="bd-ok">${ICON.check}</i>` : `<em class="bd-bonus">${ICON.gem}+${DAILY_BONUS_SHOWN}</em>`
     }</button>`;
+  }
+
+  // Gündəlik çağırışa başlamazdan əvvəl: qaydalar (1 cəhd, gücləndirici yoxdur)
+  confirmDailyStart(onStart) {
+    const body = el(`<div class="dstart">
+      <div class="dstart-ic">${ICON.calendar}</div>
+      <ul class="dstart-rules">
+        <li>${ICON.star}<span>${t('dailyRule1')}</span></li>
+        <li>${ICON.lock}<span>${t('dailyRule2')}</span></li>
+        <li>${ICON.trophy}<span>${t('dailyRule3')}</span></li>
+        <li>${ICON.gem}<span>${t('dailyRule4', { n: DAILY_BONUS_SHOWN })}</span></li>
+      </ul></div>`);
+    this.modal({
+      title: t('dailyChallenge'),
+      body,
+      cls: 'small dstart-modal',
+      buttons: [
+        { label: t('dailyStart'), cls: 'primary big', icon: 'play', onClick: () => (setTimeout(onStart, 120), true) },
+        { label: t('cancel'), cls: 'ghost' },
+      ],
+    });
+  }
+
+  // Bugünkü cəhd istifadə olunub: nəticə + növbəti çağırışa qalan vaxt
+  openDailyDone() {
+    const key = dailyKey();
+    const best = progress.dailyBest(key);
+    const body = el(`<div class="ddone">
+      <div class="ddone-ic">${ICON.check}</div>
+      <p>${t('dailyDoneText')}</p>
+      <div class="ddone-score"><span>${t('dailyResult')}</span><b>${fmt(best)}</b></div>
+      <div class="ddone-next">${ICON.lock}<span>${t('dailyNextIn', { t: timeToUtcMidnight() })}</span></div>
+    </div>`);
+    this.modal({
+      title: t('dailyDoneTitle'),
+      body,
+      cls: 'small ddone-modal',
+      buttons: [
+        { label: t('leaderboard'), cls: 'primary', icon: 'trophy', onClick: () => (setTimeout(() => this.openLeaderboard('day'), 230), true) },
+        { label: t('close'), cls: 'ghost' },
+      ],
+    });
   }
 
   // Oyun zamanı rejim nişanı (gündəlik çağırış)
@@ -376,7 +468,11 @@ export class UI {
         }</div>`;
       })
       .join('');
-    return `<button class="home-missions"><div class="hm-head">${ICON.missions}<b>${t('dailyMissions')}</b><span>${done}/${list.length}</span></div>${rows}</button>`;
+    const w = progress.weekly();
+    const wdone = w.list.filter((m) => m.claimed).length;
+    const wready = progress.weeklyReady();
+    const wk = w.list.length ? `<em class="hm-wk${wready ? ' rd' : ''}">${ICON.calendar}${t('weekly')} ${wdone}/${w.list.length}</em>` : '';
+    return `<button class="home-missions"><div class="hm-head">${ICON.missions}<b>${t('dailyMissions')}</b>${wk}<span>${done}/${list.length}</span></div>${rows}</button>`;
   }
 
   showScreen(name) {
@@ -420,8 +516,16 @@ export class UI {
       tap($('.modal-x', wrap), close);
       $('.modal-backdrop', wrap).addEventListener('click', close);
     }
+    // Pəncərə pəncərənin üstündə açılırsa: alttakı gizlənir, ikinci qaranlıq fon əlavə olunmur
+    // (iki pəncərə üst-üstə görünüb "gedib-gəlmə" effekti yaratmasın)
+    const parent = this.modalStack[this.modalStack.length - 1];
+    if (parent) {
+      parent.classList.add('under');
+      wrap.classList.add('stacked');
+    }
     root.appendChild(wrap);
     this.modalStack.push(wrap);
+    $('#app').classList.add('modal-open');
     requestAnimationFrame(() => wrap.classList.add('open'));
     return wrap;
   }
@@ -434,6 +538,9 @@ export class UI {
     wrap.classList.remove('open');
     wrap.classList.add('closing');
     setTimeout(() => wrap.remove(), 220);
+    const top = this.modalStack[this.modalStack.length - 1];
+    if (top) top.classList.remove('under');
+    else $('#app').classList.remove('modal-open');
     if (wrap._onClose) wrap._onClose();
   }
 
@@ -468,26 +575,32 @@ export class UI {
     body.appendChild(this._toggleRow('sound', t('soundFx'), 'sfx'));
     body.appendChild(this._toggleRow('music', t('music'), 'music'));
     body.appendChild(this._toggleRow('vibrate', t('vibration'), 'vibration'));
-    this.modal({
+    const wrap = this.modal({
       title: t('pause'),
       body,
       cls: 'pause',
       buttons: [
         { label: t('resume'), cls: 'primary big', icon: 'play' },
         // Qrafika: oyunun görünüşünü (temanı) fasilədən dəyişmək
-        { label: t('graphics'), cls: 'secondary', icon: 'themes', onClick: () => (this.openThemes(), false) },
-        {
-          label: t('restart'),
-          cls: 'secondary',
-          icon: 'restart',
-          onClick: () => {
-            setTimeout(() => this.confirm(t('restartConfirm'), () => this.handlers.restart()), 230);
-            return true;
-          },
-        },
+        { label: t('graphics'), cls: 'secondary', icon: 'themes', onClick: () => (this.openThemes('looks'), false) },
+        // Gündəlik çağırışda yenidən başlamaq yoxdur (gündə 1 cəhd)
+        ...(g.isDaily
+          ? []
+          : [
+              {
+                label: t('restart'),
+                cls: 'secondary',
+                icon: 'restart',
+                onClick: () => {
+                  setTimeout(() => this.confirm(t('restartConfirm'), () => this.handlers.restart()), 230);
+                  return true;
+                },
+              },
+            ]),
         { label: t('home'), cls: 'ghost', icon: 'home', onClick: () => (this.handlers.home(), true) },
       ],
     });
+    if (g.isDaily) $('.modal-body', wrap).appendChild(el(`<p class="pause-note">${ICON.lock}<span>${t('dailyOneTry')}</span></p>`));
   }
 
   confirm(text, onYes) {
@@ -523,10 +636,11 @@ export class UI {
       ${isRecord ? `<div class="go-ribbon">${ICON.crown}<span>${t('newRecord')}</span></div>` : ''}
       <div class="go-label">${t('score')}</div>
       <div class="go-score" id="goScore">0</div>
-      <div class="go-best">${ICON.crown}<span>${daily ? t('dailyBest') : t('best')}</span><b>${fmt(best)}</b></div>
+      <div class="go-best">${ICON.crown}<span>${daily ? t('dailyResult') : t('best')}</span><b>${fmt(best)}</b></div>
       ${dailyBonus ? `<div class="go-earned bonus">${ICON.gift}<span>${t('dailyBonus', { n: dailyBonus })}</span></div>` : ''}
       ${!isRecord && toRecord > 0 && toRecord < Math.max(1500, best * 0.35) ? `<div class="go-near">${t('toRecord', { n: fmt(toRecord) })}</div>` : ''}
       ${earned > 0 ? `<div class="go-earned">${ICON.gem}<span>${t('earned', { n: earned })}</span></div>` : ''}
+      ${daily ? `<div class="go-next">${ICON.lock}<span>${t('dailyNextIn', { t: timeToUtcMidnight() })}</span></div>` : ''}
     </div>`);
     const buttons = [];
     if (canRevive) {
@@ -546,8 +660,11 @@ export class UI {
         },
       });
     }
-    buttons.push({ label: t('playAgain'), cls: 'primary big', icon: 'restart', onClick: () => (this.handlers.playAgain(), true) });
-    if (daily) buttons.push({ label: t('leaderboard'), cls: 'secondary', icon: 'trophy', onClick: () => (setTimeout(() => this.openLeaderboard('day'), 230), true) });
+    if (daily) {
+      // Gündəlik çağırış təkrarlanmır: liderborda bax və ya klassik oyna
+      buttons.push({ label: t('leaderboard'), cls: 'primary big', icon: 'trophy', onClick: () => (setTimeout(() => this.openLeaderboard('day'), 230), true) });
+      buttons.push({ label: t('playClassic'), cls: 'secondary', icon: 'play', onClick: () => (this.handlers.playAgain(), true) });
+    } else buttons.push({ label: t('playAgain'), cls: 'primary big', icon: 'restart', onClick: () => (this.handlers.playAgain(), true) });
     buttons.push({ label: t('home'), cls: 'ghost', icon: 'home', onClick: () => (this.handlers.home(), true) });
     this.modal({ title: t('gameOver'), body, buttons, cls: 'gameover' + (isRecord ? ' record' : ''), dismissable: false });
     // xal sayğacı
@@ -627,25 +744,79 @@ export class UI {
     });
   }
 
-  // ─── Tapşırıqlar ───
-  openMissions() {
-    const body = el(`<div class="missions"></div>`);
-    const render = () => {
+  // ─── Tapşırıqlar: gündəlik və həftəlik (iki bölmə) ───
+  openMissions(tab = 'daily') {
+    const body = el(`<div class="mset">
+      <div class="seg store-tabs">
+        <button data-tab="daily">${ICON.missions}<span>${t('dailyTab')}</span><em class="dot" hidden></em></button>
+        <button data-tab="weekly">${ICON.calendar}<span>${t('weekly')}</span><em class="dot" hidden></em></button>
+      </div>
+      <div class="store-pane missions" data-pane="daily"></div>
+      <div class="store-pane missions weekly" data-pane="weekly"></div>
+    </div>`);
+    const dPane = $('[data-pane="daily"]', body);
+    const wPane = $('[data-pane="weekly"]', body);
+    const row = (m, i, kind) => {
+      const pct = Math.min(100, (m.progress / m.goal) * 100);
+      const done = m.progress >= m.goal;
+      return `<div class="mission ${done ? 'done' : ''} ${m.claimed ? 'claimed' : ''}">
+        <div class="m-main"><div class="m-text">${t('m_' + m.type, { n: fmt(m.goal) })}</div>
+          <div class="m-bar"><i style="width:${pct}%"></i><span>${fmt(m.progress)} / ${fmt(m.goal)}</span></div></div>
+        <button class="m-claim" data-k="${kind}" data-i="${i}" ${!done || m.claimed ? 'disabled' : ''}>${m.claimed ? ICON.check + `<span>${t('claimed')}</span>` : `${ICON.gem}<span>${m.reward}</span>`}</button>
+      </div>`;
+    };
+    const dots = () => {
+      const d = $('[data-tab="daily"] .dot', body);
+      const w = $('[data-tab="weekly"] .dot', body);
+      const dr = progress.missionsReady();
+      const wr = progress.weeklyReady();
+      d.hidden = !dr;
+      d.textContent = dr || '';
+      w.hidden = !wr;
+      w.textContent = wr || '';
+    };
+    const renderDaily = () => {
       const list = progress.missions().list;
-      body.innerHTML = list
-        .map((m, i) => {
-          const pct = Math.min(100, (m.progress / m.goal) * 100);
-          const done = m.progress >= m.goal;
-          return `<div class="mission ${done ? 'done' : ''} ${m.claimed ? 'claimed' : ''}">
-            <div class="m-main"><div class="m-text">${t('m_' + m.type, { n: fmt(m.goal) })}</div>
-              <div class="m-bar"><i style="width:${pct}%"></i><span>${fmt(m.progress)} / ${fmt(m.goal)}</span></div></div>
-            <button class="m-claim" data-i="${i}" ${!done || m.claimed ? 'disabled' : ''}>${m.claimed ? ICON.check + `<span>${t('claimed')}</span>` : `${ICON.gem}<span>${m.reward}</span>`}</button>
-          </div>`;
-        })
-        .join('') + `<p class="m-reset">${t('resetsIn', { t: this._timeToMidnight() })}</p>`;
+      dPane.innerHTML = list.map((m, i) => row(m, i, 'd')).join('') + `<p class="m-reset">${t('resetsIn', { t: this._timeToMidnight() })}</p>`;
+    };
+    const renderWeekly = () => {
+      const w = progress.weekly();
+      const done = w.list.filter((m) => m.claimed).length;
+      const ready = progress.weeklyChestReady();
+      const c = WEEKLY_CHEST;
+      wPane.innerHTML = `
+        <div class="wk-chest ${ready ? 'ready' : ''} ${w.chest ? 'opened' : ''}">
+          <span class="wk-ic">${ACH_ICON.weekly}</span>
+          <div class="wk-info">
+            <b>${t('weeklyChest')}</b>
+            <small>${w.chest ? t('chestOpened') : ready ? t('chestReady') : t('weeklyChestHint')}</small>
+            <div class="wk-bar"><i style="width:${w.list.length ? (done / w.list.length) * 100 : 0}%"></i><span>${done} / ${w.list.length}</span></div>
+            <div class="wk-loot"><span>${ICON.gem}${c.coins}</span><span class="b-bomb">${ICON.bomb}×${c.bomb}</span><span class="b-undo">${ICON.undo}×${c.undo}</span><span class="b-refresh">${ICON.refresh}×${c.refresh}</span></div>
+          </div>
+        </div>
+        ${ready ? `<button class="btn primary big glow wk-open">${ICON.gift}<span>${t('openChest')}</span></button>` : ''}
+        ${w.list.map((m, i) => row(m, i, 'w')).join('')}
+        <p class="m-reset">${t('weeklyResets', { t: this._timeToMonday() })}</p>`;
+      const ob = $('.wk-open', wPane);
+      if (ob)
+        tap(ob, () => {
+          const r = rewards.openWeeklyChest();
+          if (!r) return;
+          audio.record();
+          haptics.success();
+          this.flyCoins(ob, 10);
+          this.toast(t('chestOpened'), 'gift');
+          render();
+          this.renderHome();
+        });
+    };
+    const render = () => {
+      renderDaily();
+      renderWeekly();
+      dots();
       body.querySelectorAll('.m-claim').forEach((b) =>
         tap(b, () => {
-          const r = rewards.claimMission(+b.dataset.i);
+          const r = b.dataset.k === 'w' ? rewards.claimWeekly(+b.dataset.i) : rewards.claimMission(+b.dataset.i);
           if (r) {
             audio.reward();
             haptics.success();
@@ -656,8 +827,26 @@ export class UI {
         })
       );
     };
+    const show = (name) => {
+      body.querySelectorAll('.store-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === name));
+      body.querySelectorAll('.store-pane').forEach((p) => (p.hidden = p.dataset.pane !== name));
+    };
     render();
-    this.modal({ title: t('dailyMissions'), body, cls: 'missions-modal' });
+    body.querySelectorAll('.store-tabs button').forEach((b) => tap(b, () => show(b.dataset.tab)));
+    // Həftəlik bölməsində alınacaq mükafat varsa və gündəlikdə yoxdursa — birbaşa ora aç
+    show(tab === 'daily' && !progress.missionsReady() && progress.weeklyReady() ? 'weekly' : tab);
+    this.modal({ title: t('missions'), body, cls: 'missions-modal' });
+  }
+
+  // Növbəti bazar ertəsinə (həftəlik tapşırıqların yenilənməsi) qalan vaxt
+  _timeToMonday() {
+    const now = new Date();
+    const m = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    m.setDate(m.getDate() + (7 - ((m.getDay() + 6) % 7)));
+    const s = Math.max(0, Math.floor((m - now) / 1000));
+    const d = Math.floor(s / 86400);
+    const h = Math.floor((s % 86400) / 3600);
+    return d > 0 ? `${d}${t('dShort')} ${h}${t('hShort')}` : `${h}${t('hShort')} ${Math.floor((s % 3600) / 60)}${t('mShort')}`;
   }
 
   _timeToMidnight() {
@@ -670,47 +859,151 @@ export class UI {
     return `${h}:${String(mm).padStart(2, '0')}`;
   }
 
-  // ─── Temalar ───
-  openThemes() {
-    const body = el(`<div class="themes"></div>`);
-    const render = () => {
-      body.innerHTML = THEMES.map((th) => {
+  // ─── Temalar və səs paketləri (iki bölmə) ───
+  // Seçim/alış zamanı bütün kartlar yenidən qurulmur: yalnız vəziyyət yazıları və siniflər
+  // yerində dəyişir — önizləmələr bir dəfə çəkilir, ekran titrəmir.
+  openThemes(tab = 'looks') {
+    const body = el(`<div class="store">
+      <div class="seg store-tabs">
+        <button data-tab="looks">${ICON.themes}<span>${t('looks')}</span></button>
+        <button data-tab="sounds">${ICON.music}<span>${t('sounds')}</span></button>
+      </div>
+      <div class="store-pane" data-pane="looks"><div class="themes"></div></div>
+      <div class="store-pane" data-pane="sounds"><div class="packs"></div></div>
+    </div>`);
+    const grid = $('.themes', body);
+    const packs = $('.packs', body);
+    const NEW = new Set(['forest', 'aurora', 'arcade', 'lava', 'sakura', 'frost', 'galaxy']);
+
+    // ── Görünüş ──
+    grid.innerHTML = THEMES.map(
+      (th) => `<button class="theme-card" data-id="${th.id}">
+        <canvas></canvas>
+        <em class="tc-style">${t('st_' + th.style)}</em>
+        ${NEW.has(th.id) ? `<em class="tc-new">${t('newTag')}</em>` : ''}
+        <div class="tc-foot"><b>${t('t_' + th.id)}</b><span class="tc-state"></span></div>
+      </button>`
+    ).join('');
+    const patchThemes = () => {
+      grid.querySelectorAll('.theme-card').forEach((card) => {
+        const th = THEME_BY_ID[card.dataset.id];
         const owned = progress.ownsTheme(th.id);
         const sel = progress.theme === th.id;
-        return `<button class="theme-card ${sel ? 'sel' : ''} ${owned ? 'owned' : 'locked'}" data-id="${th.id}">
-          <canvas></canvas>
-          <div class="tc-foot"><b>${t('t_' + th.id)}</b>
-          <span class="tc-state">${sel ? ICON.check + t('selected') : owned ? t('select') : `${ICON.gem}${fmt(th.price)}`}</span></div>
-        </button>`;
-      }).join('');
-      body.querySelectorAll('.theme-card').forEach((card) => {
-        const th = THEME_BY_ID[card.dataset.id];
-        requestAnimationFrame(() => drawThemePreview($('canvas', card), th));
-        tap(card, () => {
-          if (!progress.ownsTheme(th.id)) {
-            if (progress.coins < th.price) {
-              this.toast(t('noCoins'));
-              this.shakeCoins();
-              return;
-            }
-            this.confirm(`${t('t_' + th.id)} — ${fmt(th.price)} ${t('coins')}?`, () => {
-              if (rewards.buyTheme(th.id)) {
-                audio.reward();
-                haptics.success();
-                this.toast(t('themeUnlocked'));
-                progress.setTheme(th.id);
-                render();
-              }
-            });
-            return;
-          }
-          progress.setTheme(th.id);
-          render();
-        });
+        card.classList.toggle('sel', sel);
+        card.classList.toggle('owned', owned);
+        card.classList.toggle('locked', !owned);
+        const st = $('.tc-state', card);
+        const html = sel ? ICON.check + t('selected') : owned ? t('select') : `${ICON.gem}${fmt(th.price)}`;
+        if (st.innerHTML !== html) st.innerHTML = html;
+        const nw = $('.tc-new', card);
+        if (nw) nw.hidden = owned;
       });
     };
-    render();
-    this.modal({ title: t('themes'), titleId: 'themesTitle', body, cls: 'themes-modal' });
+    grid.querySelectorAll('.theme-card').forEach((card) => {
+      const th = THEME_BY_ID[card.dataset.id];
+      tap(card, () => {
+        if (!progress.ownsTheme(th.id)) {
+          if (progress.coins < th.price) {
+            this.toast(t('noCoins'));
+            this.shakeCoins();
+            return;
+          }
+          this.confirm(`${t('t_' + th.id)} — ${fmt(th.price)} ${t('coins')}?`, () => {
+            if (rewards.buyTheme(th.id)) {
+              audio.reward();
+              haptics.success();
+              this.toast(t('themeUnlocked'));
+              progress.setTheme(th.id);
+              patchThemes();
+            }
+          });
+          return;
+        }
+        if (progress.theme !== th.id) progress.setTheme(th.id);
+        patchThemes();
+      });
+    });
+    patchThemes();
+
+    // ── Səslər ──
+    packs.innerHTML = SOUND_PACKS.map(
+      (pk) => `<div class="pack" data-id="${pk.id}" style="--pc:${PACK_COLORS[pk.id] || '#b77bff'}">
+        <span class="pack-ic">${PACK_ICON()[pk.id] || ICON.music}</span>
+        <div class="pack-txt"><b>${t('sp_' + pk.id)}</b><small>${t('spd_' + pk.id)}</small></div>
+        <button class="pack-play" aria-label="${t('listen')}">${ICON.play}</button>
+        <button class="pack-state"></button>
+      </div>`
+    ).join('');
+    const patchPacks = () => {
+      packs.querySelectorAll('.pack').forEach((row) => {
+        const id = row.dataset.id;
+        const owned = progress.ownsSound(id);
+        const sel = progress.sound === id;
+        row.classList.toggle('sel', sel);
+        row.classList.toggle('locked', !owned);
+        const b = $('.pack-state', row);
+        const html = sel ? `${ICON.check}<span>${t('selected')}</span>` : owned ? `<span>${t('select')}</span>` : `${ICON.gem}<span>${fmt(SOUND_BY_ID[id].price)}</span>`;
+        if (b.innerHTML !== html) b.innerHTML = html;
+      });
+    };
+    packs.querySelectorAll('.pack').forEach((row) => {
+      const id = row.dataset.id;
+      const pk = SOUND_BY_ID[id];
+      $('.pack-play', row).addEventListener('click', (e) => {
+        e.stopPropagation();
+        audio.unlock();
+        if (!progress.settings.sfx) {
+          this.toast(t('sfxOffHint'));
+          return;
+        }
+        audio.preview(id);
+        haptics.light();
+        row.classList.remove('playing');
+        void row.offsetWidth;
+        row.classList.add('playing');
+      });
+      tap($('.pack-state', row), () => {
+        if (!progress.ownsSound(id)) {
+          if (progress.coins < pk.price) {
+            this.toast(t('noCoins'));
+            this.shakeCoins();
+            return;
+          }
+          this.confirm(`${t('sp_' + id)} — ${fmt(pk.price)} ${t('coins')}?`, () => {
+            if (rewards.buySound(id)) {
+              haptics.success();
+              progress.setSound(id);
+              audio.reward();
+              this.toast(t('soundUnlocked'));
+              patchPacks();
+            }
+          });
+          return;
+        }
+        if (progress.sound !== id) {
+          progress.setSound(id);
+          audio.preview(id);
+        }
+        patchPacks();
+      });
+    });
+    patchPacks();
+
+    // ── Bölmələr ──
+    const show = (name) => {
+      body.querySelectorAll('.store-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === name));
+      body.querySelectorAll('.store-pane').forEach((p) => (p.hidden = p.dataset.pane !== name));
+    };
+    body.querySelectorAll('.store-tabs button').forEach((b) => tap(b, () => show(b.dataset.tab)));
+    show(tab);
+    // Başqa cihazdan alış/seçim gələrsə — yerində yenilə
+    const off = progress.on((type) => {
+      if (type === 'theme' || type === 'cloud' || type === 'coins') patchThemes();
+      if (type === 'sound' || type === 'cloud' || type === 'coins') patchPacks();
+    });
+    this.modal({ title: t('themes'), titleId: 'themesTitle', body, cls: 'themes-modal', onClose: off });
+    // Önizləmələr bir dəfə, pəncərə yerləşəndən sonra çəkilir
+    requestAnimationFrame(() => grid.querySelectorAll('.theme-card').forEach((card) => drawThemePreview($('canvas', card), THEME_BY_ID[card.dataset.id])));
   }
 
   // ─── Ayarlar ───

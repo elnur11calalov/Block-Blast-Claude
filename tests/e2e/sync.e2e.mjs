@@ -86,6 +86,22 @@ async function scenarioTwoDevices(b) {
   check(sA.name === 'Elnur' && sA.avatar === 'g', `A: ad/avatar Google-dan (${sA.name}, ${sA.avatar})`);
   await A.evaluate(() => window.__prizma.ui.closeModal && window.__prizma.ui.hasModal() && window.__prizma.ui.closeModal());
   await A.waitForTimeout(300);
+  // Titrəmə olmasın: profil düyməsi / profil pəncərəsi yenilənəndə avatar elementi (Google şəkli) əvəz olunmur
+  const keep = await A.evaluate(() => {
+    const { ui, progress } = window.__prizma;
+    const chipAv = document.querySelector('.profile-chip .avatar');
+    progress.addXp(5);
+    ui._updateHome();
+    const chipSame = chipAv === document.querySelector('.profile-chip .avatar');
+    ui.openProfile();
+    const pfAv = document.querySelector('.pf-avatar .avatar');
+    progress.addXp(5);
+    const pfSame = pfAv === document.querySelector('.pf-avatar .avatar');
+    ui.closeModal();
+    return { chipSame, pfSame };
+  });
+  check(keep.chipSame && keep.pfSame, `A: yenilənmədə avatar yenidən yüklənmir (düymə ${keep.chipSame}, profil ${keep.pfSame})`);
+  await A.waitForTimeout(300);
   await A.click('#btnProfile', { force: true });
   await A.waitForTimeout(600);
   await A.evaluate(() => window.__prizma.ui.closeModal());
@@ -120,6 +136,35 @@ async function scenarioTwoDevices(b) {
   check(sA.coins === 300 + 500 - 400 - 80, `paralel qazanc/xərclər itmədi (A=${sA.coins}, B=${sB.coins}, gözlənilən 320)`);
   check(sA.coins === sB.coins, 'A və B eyni balansı görür');
   check(sB.theme === 'bead', `B: A-nın seçdiyi tema gəldi (${sB.theme})`);
+
+  // ── Mərhələ 4: səs paketi, həftəlik tapşırıq və gündəlik cəhd cihazlar arasında ──
+  await A.evaluate(() => {
+    const { progress, game } = window.__prizma;
+    progress.addCoins(1500);
+    window.__snd = progress.buySound('zen');
+    progress.setSound('zen');
+    const wt = progress.weekly().list.find((m) => !['score', 'combo'].includes(m.type)).type;
+    window.__wt = wt;
+    progress.missionEvent(wt, 1);
+    window.__dailyStarted = game.newGame('daily');
+    game.quitToMenu();
+  });
+  await A.evaluate(() => import('./js/services/cloud-sync.js').then((m) => m.cloud.flush()));
+  await B.evaluate(() => import('./js/services/cloud-sync.js').then((m) => m.cloud.pull()));
+  const s4 = await B.evaluate(async (wt) => {
+    const { progress, game } = window.__prizma;
+    const k = (await import('./js/generator.js')).dailyKey();
+    const audio = (await import('./js/audio.js')).audio;
+    return { sound: progress.sound, pack: audio.packId, owns: progress.ownsSound('zen'), wk: progress.weekly().list.find((m) => m.type === wt).progress, attempted: progress.dailyAttempted(k), st: game.dailyState(), again: game.newGame('daily') };
+  }, await A.evaluate(() => window.__wt));
+  check(s4.owns && s4.sound === 'zen' && s4.pack === 'zen', `B: A-nın aldığı səs paketi gəldi və tətbiq olundu (${s4.sound}/${s4.pack})`);
+  check(s4.wk === 1, `B: həftəlik tapşırıq irəliləyişi gəldi (${s4.wk})`);
+  check(s4.attempted && s4.st === 'done' && s4.again === false, `B: A-da başlanan gündəlik cəhd B-də ikinci cəhdə imkan vermir (${s4.st})`);
+  await A.evaluate(() => window.__prizma.game.clearSave('daily'));
+  await A.evaluate(() => import('./js/services/cloud-sync.js').then((m) => m.cloud.pull()));
+  await B.evaluate(() => import('./js/services/cloud-sync.js').then((m) => m.cloud.flush()));
+  await A.evaluate(() => import('./js/services/cloud-sync.js').then((m) => m.cloud.pull()));
+  check((await state(A)).coins === (await state(B)).coins, 'A və B: səs paketi alışından sonra da eyni balans');
 
   // ── Oflayn: B internetsiz oynayır, sonra bağlanır ──
   await B.context().setOffline(true);
@@ -325,6 +370,18 @@ async function scenarioLeaderboard(b) {
   check(top.rows[0].score === 5000, 'A: gündəlik nəticə "hər zaman" liderbordunu dəyişmədi');
   const dstate = await A.evaluate(async () => { const { progress } = window.__prizma; const k = (await import('./js/generator.js')).dailyKey(); return { best: progress.dailyBest(k), played: progress.dailyPlayed(k), au: [...progress.m.view().au] }; });
   check(dstate.best === 3200 && dstate.played && dstate.au.includes('daily_1'), `A: bugünkü rekord, gün qeydi və "Gündəlik qəhrəman I" uğuru (${dstate.au.join(',')})`);
+  // Gündə 1 cəhd: ikinci cəhd yoxdur, liderborda ikinci nəticə yazılmır (qaydalar)
+  const again = await A.evaluate(() => ({ ok: window.__prizma.game.newGame('daily'), st: window.__prizma.game.dailyState() }));
+  check(again.ok === false && again.st === 'done', `A: bugünkü ikinci gündəlik cəhd mümkün deyil (${again.st})`);
+  await A.evaluate(async () => {
+    const k = (await import('./js/generator.js')).dailyKey();
+    const m = await import('./js/services/leaderboard.js');
+    localStorage.removeItem('prizma.lb.best');
+    await m.leaderboard.submitGame({ start: Date.now() - 60000, score: 6400, moves: 80, lines: 50, duration: 100 }, k);
+  });
+  await A.waitForTimeout(1500);
+  const dtop3 = await LA('top', dkey);
+  check(dtop3.rows.length === 1 && dtop3.rows[0].score === 3200, `A: gündəlik liderborda ikinci nəticə yazılmadı (${dtop3.rows.map((r) => r.score).join(',')})`);
   await A.evaluate(() => { while (window.__prizma.ui.hasModal()) window.__prizma.ui.closeModal(); });
   check(await waitSynced(A), 'A: gündəlik və uğur məlumatı buluda sinxronlaşdı');
 

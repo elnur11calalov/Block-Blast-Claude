@@ -1,6 +1,6 @@
 // Profil modeli (v2): bu cihazın replikası + digər cihazların buluddan gələn replikaları.
 // Saf JS — yaddaş və DOM-dan asılı deyil (progress.js onu localStorage ilə əhatə edir).
-import { THEMES, MISSION_TEMPLATES, DAILY_REWARDS } from './config.js';
+import { THEMES, MISSION_TEMPLATES, DAILY_REWARDS, SOUND_PACKS, WEEKLY_TEMPLATES, WEEKLY_COUNT, WEEKLY_CHEST } from './config.js';
 import { mulberry32 } from './generator.js';
 import {
   BASE,
@@ -24,6 +24,12 @@ import {
 
 export function todayKey(d = new Date()) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+// Həftənin açarı: həmin həftənin bazar ertəsinin tarixi (yerli vaxt)
+export function weekKey(d = new Date()) {
+  const m = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  m.setDate(m.getDate() - ((m.getDay() + 6) % 7));
+  return todayKey(m);
 }
 function dayDiff(a, b) {
   return Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 86400000);
@@ -246,6 +252,23 @@ export class ProfileModel {
     const id = this.view().lw.theme[0];
     return this.ownsTheme(id) && THEMES.some((t) => t.id === id) ? id : 'prism';
   }
+  // ─── Səs paketləri ───
+  ownsSound(id) {
+    return this.view().sp.has(id);
+  }
+  unlockSound(id) {
+    if (this.me.sp.includes(id)) return;
+    this.me.sp.push(id);
+    this.changed();
+  }
+  get sound() {
+    const id = this.view().lw.sound[0];
+    return this.ownsSound(id) && SOUND_PACKS.some((p) => p.id === id) ? id : 'prism';
+  }
+  soundCount() {
+    return [...this.view().sp].filter((id) => SOUND_PACKS.some((p) => p.id === id)).length;
+  }
+
   setLww(key, value) {
     const now = Date.now();
     // vaxt möhürü həmişə artan olsun (saat geri çəkilsə belə)
@@ -286,44 +309,48 @@ export class ProfileModel {
     this.changed();
   }
 
-  // ─── Tapşırıqlar ───
-  missions() {
-    return mergeMissions(this.view().msRecs);
+  // ─── Tapşırıqlar (gündəlik "ms" və həftəlik "wk" eyni mexanizmlə) ───
+  _recs(field) {
+    return field === 'wk' ? this.view().wkRecs : this.view().msRecs;
   }
-  ensureMissions(today = todayKey()) {
-    const m = this.missions();
-    if (m.day === today && m.list.length) return false;
-    if (this.me.ms.day === today && this.me.ms.list.length) return false;
-    const seed = today.split('-').reduce((a, v) => a * 31 + parseInt(v, 10), 7) >>> 0;
+  _merged(field) {
+    return mergeMissions(this._recs(field));
+  }
+  // Toxumdan (tarix) deterministik siyahı: bütün cihazlarda eyni tapşırıqlar
+  _ensure(field, key, templates, count, tierOf) {
+    const m = this._merged(field);
+    if (m.day === key && m.list.length) return false;
+    if (this.me[field].day === key && this.me[field].list.length) return false;
+    const salt = field === 'wk' ? 97 : 7;
+    const seed = key.split('-').reduce((a, v) => a * 31 + parseInt(v, 10), salt) >>> 0;
     const rnd = mulberry32(seed);
-    const pool = MISSION_TEMPLATES.slice();
+    const pool = templates.slice();
     const list = [];
-    const tierBase = Math.min(2, Math.floor((this.levelInfo().level - 1) / 4));
-    for (let k = 0; k < 3 && pool.length; k++) {
+    for (let k = 0; k < count && pool.length; k++) {
       const tpl = pool.splice(Math.floor(rnd() * pool.length), 1)[0];
-      const tier = Math.min(2, tierBase + (k === 2 ? 1 : 0));
+      const tier = tierOf(k);
       list.push({ type: tpl.type, goal: tpl.goals[tier], reward: tpl.reward[tier] });
     }
-    this.me.ms = { day: today, g: Date.now(), list, p: {}, cl: {} };
+    this.me[field] = { day: key, g: Date.now(), list, p: {}, cl: {} };
+    if (field === 'wk') this.me.wk.ch = false;
     this.changed();
     return true;
   }
-  // Tamamlanan tapşırıqları qaytarır (bildiriş üçün)
-  missionEvent(type, value, mode = 'add') {
-    const before = this.missions();
+  _event(field, type, value, mode) {
+    const before = this._merged(field);
     if (!before.list.some((m) => m.type === type)) return [];
-    const ms = this.me.ms;
-    if (ms.day !== before.day) {
-      // başqa cihazın bugünkü siyahısı var, bu cihazın qeydini həmin günə uyğunlaşdır
-      this.me.ms = { day: before.day, g: Number.MAX_SAFE_INTEGER, list: [], p: {}, cl: {} };
+    if (this.me[field].day !== before.day) {
+      // başqa cihazın siyahısı var, bu cihazın qeydini həmin günə/həftəyə uyğunlaşdır
+      this.me[field] = { day: before.day, g: Number.MAX_SAFE_INTEGER, list: [], p: {}, cl: {} };
+      if (field === 'wk') this.me.wk.ch = false;
     }
-    const p = this.me.ms.p;
+    const p = this.me[field].p;
     const cur = p[type] || 0;
     const next = mode === 'max' || MAX_MISSIONS.has(type) ? Math.max(cur, value) : cur + value;
     if (next === cur) return [];
     p[type] = next;
     this.changed();
-    const after = this.missions();
+    const after = this._merged(field);
     const done = [];
     after.list.forEach((m, i) => {
       const b = before.list[i];
@@ -331,16 +358,67 @@ export class ProfileModel {
     });
     return done;
   }
-  // "Alındı" kimi qeyd edir, mükafat miqdarını qaytarır
-  markMissionClaimed(i) {
-    const m = this.missions().list[i];
+  _claim(field, i) {
+    const m = this._merged(field).list[i];
     if (!m || m.claimed || m.progress < m.goal) return 0;
-    this.me.ms.cl[m.type] = true;
+    this.me[field].cl[m.type] = true;
     this.changed();
     return m.reward;
   }
+
+  missions() {
+    return this._merged('ms');
+  }
+  ensureMissions(today = todayKey()) {
+    const tierBase = Math.min(2, Math.floor((this.levelInfo().level - 1) / 4));
+    return this._ensure('ms', today, MISSION_TEMPLATES, 3, (k) => Math.min(2, tierBase + (k === 2 ? 1 : 0)));
+  }
+  // Tamamlanan tapşırıqları qaytarır (bildiriş üçün)
+  missionEvent(type, value, mode = 'add') {
+    return this._event('ms', type, value, mode);
+  }
+  // "Alındı" kimi qeyd edir, mükafat miqdarını qaytarır
+  markMissionClaimed(i) {
+    return this._claim('ms', i);
+  }
   missionsReady() {
     return this.missions().list.filter((m) => !m.claimed && m.progress >= m.goal).length;
+  }
+
+  // ─── Həftəlik tapşırıqlar ───
+  weekly() {
+    return this._merged('wk');
+  }
+  ensureWeekly(week = weekKey()) {
+    const lv = this.levelInfo().level;
+    const tierBase = Math.min(2, Math.floor((lv - 1) / 6));
+    // 5 tapşırıq: üçü asan, ikisi orta (səviyyə artdıqca hamısı çətinləşir)
+    return this._ensure('wk', week, WEEKLY_TEMPLATES, WEEKLY_COUNT, (k) => Math.min(2, tierBase + (k >= 3 ? 1 : 0)));
+  }
+  weeklyEvent(type, value, mode = 'add') {
+    return this._event('wk', type, value, mode);
+  }
+  markWeeklyClaimed(i) {
+    const r = this._claim('wk', i);
+    if (r) this.me.st.weekly += 1;
+    return r;
+  }
+  // Sandıq: bütün həftəlik tapşırıqların mükafatı alınıbsa, bir dəfə açılır
+  weeklyChestReady() {
+    const w = this.weekly();
+    return w.list.length > 0 && !w.chest && w.list.every((m) => m.claimed);
+  }
+  openWeeklyChest() {
+    if (!this.weeklyChestReady()) return null;
+    const w = this.weekly();
+    if (this.me.wk.day !== w.day) this.me.wk = { day: w.day, g: Number.MAX_SAFE_INTEGER, list: [], p: {}, cl: {} };
+    this.me.wk.ch = true;
+    this.changed();
+    return WEEKLY_CHEST;
+  }
+  weeklyReady() {
+    const w = this.weekly();
+    return w.list.filter((m) => !m.claimed && m.progress >= m.goal).length + (this.weeklyChestReady() ? 1 : 0);
   }
 
   // ─── Gündəlik çağırış ───
@@ -367,6 +445,19 @@ export class ProfileModel {
   }
   dailyDays() {
     return this.view().dd.size;
+  }
+  // Bu günün cəhdi istifadə olunubmu? (hər hansı cihazda başlanıb və ya bitib)
+  dailyAttempted(key) {
+    const v = this.view();
+    return v.da.has(key) || v.dd.has(key);
+  }
+  // Cəhd başlayır: dərhal qeyd olunur və sinxronlaşır (başqa cihazda ikinci cəhd olmasın)
+  markDailyAttempt(key) {
+    if (this.me.da.includes(key)) return false;
+    this.me.da.push(key);
+    if (this.me.da.length > 60) this.me.da.splice(0, this.me.da.length - 60);
+    this.changed();
+    return true;
   }
 
   // ─── Uğurlar ───

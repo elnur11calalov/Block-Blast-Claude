@@ -26,7 +26,7 @@ Fiqurları taxtaya sürüşdür, sıraları və sütunları doldur — partlası
 - Parıltı, işıq şüaları, şok dalğaları, **sıçrayan muncuqlar**, qığılcımlar, ulduzlar, konfeti
 - Təmizlənmə dalğası fiqurun düşdüyü yerdən ətrafa yayılır
 - Ekran silkələnməsi (böyük partlayışlarda), xal sayğacının "sıçraması"
-- **7 tema / 4 blok üslubu:** Prizma (qiymətli daş), Muncuq, Neon, Konfet, Okean, Gün batımı, Kral
+- **14 tema / 6 blok üslubu:** daş, muncuq, neon, konfet, şüşə, piksel (bax: Mərhələ 4)
 
 ### Səs və titrəşim
 - Bütün səslər **real vaxtda sintez olunur** (Web Audio) — heç bir səs faylı yoxdur
@@ -67,13 +67,27 @@ Fiqurları taxtaya sürüşdür, sıraları və sütunları doldur — partlası
 - Sadə anti-fırıldaq: gediş başına xal, oyun müddəti və xətt sayı limitləri Security Rules-da (seriya vurğusu x5-də dayanır)
 - **Geniş statistika** (Profil → Statistika): son 30 oyunun qrafiki, ümumi / rekordlar / oyun tərzi göstəriciləri
 - Aşağı menyu: Tapşırıqlar · Temalar · Liderbord · Profil (Statistika və Ayarlar Profildən açılır)
+- Ana menyu hər ekran hündürlüyünə sığır: məzmun daşırsa, mərhələ-mərhələ yığcamlaşır (`ui.fitHome`)
 
 ### Gündəlik çağırış və uğurlar
 - **Gündəlik çağırış:** tarixə (UTC) görə toxum — bu gün **hamı eyni fiqur ardıcıllığını** alır
   (generator lövhədən asılı deyil, deterministikdir); ayrıca "Bu gün" liderbordu; gücləndirici və
-  dirçəliş yoxdur (bərabər şərait); günün ilk bitmiş oyunu üçün +60 kristal bonus; yarımçıq oyun ayrıca saxlanılır
-- **Uğurlar** (Profil → Uğurlar): 12 qrup, 42 səviyyə (bürünc → gümüş → qızıl → almaz), təyinatlar
-  `config.js`-də (`ACHIEVEMENT_GROUPS`); kristal + XP mükafatı; nişanlar kolleksiyası; cihazlar arasında sinxron
+  dirçəliş yoxdur (bərabər şərait); bitirəndə +60 kristal bonus
+- **Gündə yalnız 1 cəhd (hesab üzrə):** cəhd başlayan an qeyd olunur və buluda gedir — yenidən başlamaq,
+  başqa cihazda ikinci dəfə oynamaq olmur; yarımçıq oyun davam etdirilir; sonra düymə nəticəni və növbəti
+  çağırışa qalan vaxtı göstərir. Liderborda da gündə bir nəticə yazılır (Security Rules)
+- **Uğurlar** (Profil → Uğurlar): 14 qrup, 49 səviyyə (bürünc → gümüş → qızıl → almaz), təyinatlar
+  `config.js`-də (`ACHIEVEMENT_GROUPS`); hər qrupun öz rəngi və ikonu, medallar, "Hamısını al",
+  yeni uğur açılanda yuxarıdan medal lövhəsi; kristal + XP mükafatı; cihazlar arasında sinxron
+
+### Yeni məzmun (Mərhələ 4)
+- **14 tema, 6 blok üslubu:** yeni — Meşə, Şimal işığı (şüşə), Arkada (piksel / 8-bit), Vulkan, Sakura,
+  Buz (şüşə), Qalaktika (neon); kristalla açılır, hesaba sinxronlaşır
+- **6 səs paketi** (Temalar → Səslər): Prizma, Kristal, Tropik (marimba), Arkada 8-bit, Zen (koto + taiko),
+  Retro dalğa — hər paketin öz aləti, gamması, yerləşdirmə səsi və **fon musiqisi** var; hamısı Web Audio ilə
+  sintez olunur (fayl yoxdur); "Dinlə" ilə almadan əvvəl eşitmək olar
+- **Həftəlik tapşırıqlar** (Tapşırıqlar → Həftəlik): hər bazar ertəsi 5 yeni tapşırıq, böyük mükafatlar;
+  hamısı alınanda **həftəlik sandıq** (500 kristal + gücləndiricilər); gündəlik tapşırıqlarla qarışmır
 - Fasilə menyusunda **Qrafika** — oyun zamanı görünüşü (temanı) dəyişmək
 
 ### Gələcək üçün hazırlıq
@@ -109,7 +123,7 @@ Tələblər: Node.js 22+, Android üçün Android Studio (JDK 21), iOS üçün M
 
 ```bash
 npm install          # asılılıqlar
-npm test             # məntiq testləri (sinxron, profil, adlar, i18n)
+npm test             # məntiq testləri (sinxron, profil, adlar, i18n, gündəlik cəhd, həftəlik, səs paketləri)
 npm run test:rules   # Firestore Security Rules testləri (emulyator, Java 21)
 npm run test:e2e     # iki cihazlı uçdan-uca sinxron testi (emulyator + Chromium)
 npm start            # brauzerdə: http://localhost:8765

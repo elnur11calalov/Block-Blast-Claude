@@ -42,6 +42,12 @@ function photo() {
   return progress.account ? progress.account.photo : '';
 }
 
+// Avatarın açarı: dəyişməyibsə mövcud DOM elementi (yüklənmiş şəkli ilə) saxlanılır —
+// yenidən qurulanda Google şəkli sıfırdan yüklənib "ulduz ↔ şəkil" kimi yanıb-sönmür
+function avatarKey() {
+  return `${progress.avatar || ''}|${progress.avatar === 'g' ? photo() || '' : ''}`;
+}
+
 const methods = {
   // ─── Ana menyudakı profil düyməsi ───
   profileChipHTML() {
@@ -49,10 +55,29 @@ const methods = {
     const name = progress.name || t('guest');
     // Sinxron statusu HTML-ə daxil edilmir (updateSyncStatus yerində dəyişir) — chip yenidən qurulmasın
     const dot = progress.isGuest ? '' : `<i class="sync-dot"></i>`;
-    return `<button class="profile-chip" id="btnProfile" aria-label="${esc(t('profile'))}">
+    return `<button class="profile-chip" id="btnProfile" data-avk="${esc(`${avatarKey()}|${progress.isGuest ? 'g' : 'a'}`)}" aria-label="${esc(t('profile'))}">
       ${avatarHTML(progress.avatar, photo(), 'sm')}${dot}
       <span class="pc-info"><b>${esc(name)}</b><span class="pc-lvl"><em>${t('levelShort', { n: progress.level })}</em><span class="xp"><i style="width:${pct}%"></i></span></span></span>
     </button>`;
+  },
+
+  // Ana menyudakı profil düyməsi: yalnız dəyişən hissələr yenilənir (şəkil yerində qalır)
+  updateProfileChip() {
+    const slot = document.querySelector('#home .slot-chip');
+    if (!slot) return false;
+    const chip = slot.querySelector('.profile-chip');
+    const key = `${avatarKey()}|${progress.isGuest ? 'g' : 'a'}`;
+    if (!chip || chip.dataset.avk !== key) return false;
+    const name = progress.name || t('guest');
+    const b = chip.querySelector('.pc-info b');
+    if (b && b.textContent !== name) b.textContent = name;
+    const em = chip.querySelector('.pc-lvl em');
+    const lv = t('levelShort', { n: progress.level });
+    if (em && em.textContent !== lv) em.textContent = lv;
+    const bar = chip.querySelector('.pc-lvl .xp i');
+    const pct = `${Math.min(100, (progress.xp / progress.xpNeed) * 100)}%`;
+    if (bar && bar.style.width !== pct) bar.style.width = pct;
+    return true;
   },
 
   updateSyncStatus() {
@@ -134,7 +159,14 @@ const methods = {
     // Eyni məzmunu yenidən qurma (şəkil yenidən yüklənməsin, ekran titrəməsin)
     if (html === this._profileHtml) return;
     this._profileHtml = html;
+    // Avatar dəyişməyibsə — köhnə element (yüklənmiş şəkli ilə) yeni məzmuna köçürülür
+    const oldAv = body.dataset.avk === avatarKey() ? $('.pf-avatar .avatar', body) : null;
     body.innerHTML = html;
+    body.dataset.avk = avatarKey();
+    if (oldAv) {
+      const fresh = $('.pf-avatar .avatar', body);
+      if (fresh) fresh.replaceWith(oldAv);
+    }
     const le = $('.dg-last', body);
     if (le) tap(le, () => this.openAuthError(lastAuthError()));
     tap($('.pf-avatar', body), () => this.openAvatarPicker());

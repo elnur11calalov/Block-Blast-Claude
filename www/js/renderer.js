@@ -206,7 +206,84 @@ function drawCandy(ctx, x, y, s, c) {
   ctx.fill();
 }
 
-const STYLE_FN = { gem: drawGem, bead: drawBead, neon: drawNeon, candy: drawCandy };
+// Şüşə: şəffaf, buzlu blok — parlaq kənar, diaqonal əks işıq
+function drawGlass(ctx, x, y, s, c) {
+  const r = s * 0.2;
+  const ins = s * 0.04;
+  const w = s - ins * 2;
+  let g = ctx.createLinearGradient(x, y, x + s * 0.4, y + s);
+  g.addColorStop(0, rgba(c, 0.85));
+  g.addColorStop(0.5, rgba(c, 0.5));
+  g.addColorStop(1, rgba(c, 0.7));
+  rr(ctx, x + ins, y + ins, w, w, r);
+  ctx.fillStyle = g;
+  ctx.fill();
+  // daxili işıq
+  g = ctx.createRadialGradient(x + s * 0.3, y + s * 0.25, s * 0.02, x + s * 0.4, y + s * 0.4, s * 0.75);
+  g.addColorStop(0, 'rgba(255,255,255,0.55)');
+  g.addColorStop(0.45, 'rgba(255,255,255,0.08)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.fill();
+  // diaqonal əks işıq zolağı
+  ctx.save();
+  rr(ctx, x + ins, y + ins, w, w, r);
+  ctx.clip();
+  ctx.fillStyle = 'rgba(255,255,255,0.32)';
+  ctx.beginPath();
+  ctx.moveTo(x + s * 0.12, y + s);
+  ctx.lineTo(x + s * 0.42, y + s);
+  ctx.lineTo(x + s, y + s * 0.42);
+  ctx.lineTo(x + s, y + s * 0.12);
+  ctx.closePath();
+  ctx.globalAlpha = 0.35;
+  ctx.fill();
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = 'rgba(0,0,0,0.16)';
+  ctx.fillRect(x, y + s * 0.86, s, s * 0.14);
+  ctx.restore();
+  // parlaq kənar
+  rr(ctx, x + ins + 0.75, y + ins + 0.75, w - 1.5, w - 1.5, r);
+  ctx.lineWidth = Math.max(1.2, s * 0.06);
+  ctx.strokeStyle = mix(c, 'w', 0.7);
+  ctx.stroke();
+  rr(ctx, x + ins + s * 0.1, y + ins + s * 0.1, w - s * 0.2, w - s * 0.2, r * 0.6);
+  ctx.lineWidth = Math.max(1, s * 0.025);
+  ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,0.95)';
+  ctx.beginPath();
+  ctx.arc(x + s * 0.26, y + s * 0.24, s * 0.05, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+// Piksel (8-bit): kəskin kənarlar, pilləli işıq və kölgə
+function drawPixel(ctx, x, y, s, c) {
+  const p = Math.max(1, s / 8);
+  const X = x + p * 0.25;
+  const Y = y + p * 0.25;
+  const S = s - p * 0.5;
+  ctx.fillStyle = mix(c, 'k', 0.45);
+  ctx.fillRect(X, Y, S, S);
+  ctx.fillStyle = c;
+  ctx.fillRect(X + p * 0.6, Y + p * 0.6, S - p * 1.2, S - p * 1.2);
+  // yuxarı/sol işıq
+  ctx.fillStyle = mix(c, 'w', 0.5);
+  ctx.fillRect(X + p * 0.6, Y + p * 0.6, S - p * 1.2, p);
+  ctx.fillRect(X + p * 0.6, Y + p * 0.6, p, S - p * 1.2);
+  // aşağı/sağ kölgə
+  ctx.fillStyle = mix(c, 'k', 0.25);
+  ctx.fillRect(X + p * 0.6, Y + S - p * 1.6, S - p * 1.2, p);
+  ctx.fillRect(X + S - p * 1.6, Y + p * 0.6, p, S - p * 1.2);
+  // parıltı pikselləri
+  ctx.fillStyle = 'rgba(255,255,255,0.95)';
+  ctx.fillRect(X + p * 1.6, Y + p * 1.6, p, p);
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  ctx.fillRect(X + p * 2.6, Y + p * 1.6, p, p);
+  ctx.fillRect(X + p * 1.6, Y + p * 2.6, p, p);
+}
+
+const STYLE_FN = { gem: drawGem, bead: drawBead, neon: drawNeon, candy: drawCandy, glass: drawGlass, pixel: drawPixel };
 
 export class Renderer {
   constructor(canvas) {

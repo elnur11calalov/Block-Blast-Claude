@@ -50,8 +50,10 @@ function applyMotion(v) {
 
 applyTheme(progress.theme);
 applyMotion(S.reducedMotion);
+audio.setPack(progress.sound);
 progress.on((type) => {
   if (type === 'theme') applyTheme(progress.theme);
+  if (type === 'sound') audio.setPack(progress.sound);
   // Profil/hesab dəyişəndə (və ya başqa cihazdan məlumat gələndə) ana menyunun yalnız dəyişən hissələri yenilənir
   if ((type === 'profile' || type === 'account' || type === 'cloud' || type === 'coins') && ui.screen === 'home') ui._updateHome();
   if (type === 'cloud') {
@@ -116,21 +118,32 @@ const handlers = {
     game.resumeSaved('classic');
     enterGame();
   },
-  // Gündəlik çağırış: yarımçıq oyun varsa davam, yoxsa yeni cəhd (eyni ardıcıllıq)
+  // Gündəlik çağırış (hesab üzrə gündə 1 cəhd): yarımçıq oyun varsa davam,
+  // cəhd edilməyibsə — qaydalar təsdiqindən sonra başla, istifadə olunubsa — nəticə pəncərəsi
   playDaily() {
-    if (game.hasSave('daily')) game.resumeSaved('daily');
-    else game.newGame('daily');
-    enterGame();
+    const st = game.dailyState();
+    if (st === 'resume') {
+      game.resumeSaved('daily');
+      enterGame();
+    } else if (st === 'new') {
+      ui.confirmDailyStart(() => {
+        if (game.newGame('daily')) enterGame();
+        else ui.openDailyDone();
+      });
+    } else ui.openDailyDone();
   },
-  // Oyun sonundan "Yenidən oyna" — eyni rejimdə
+  // Oyun sonundan "Yenidən oyna" — klassik rejimdə (gündəlik çağırış təkrarlanmır)
   playAgain() {
-    game.newGame(game.mode);
+    game.newGame('classic');
     enterGame();
   },
   restart() {
-    const mode = game.mode;
+    if (game.isDaily) {
+      ui.toast(t('dailyOneTry'));
+      return;
+    }
     game.abandon();
-    game.newGame(mode);
+    game.newGame('classic');
     enterGame();
   },
   revive() {
@@ -160,6 +173,7 @@ const handlers = {
     game.abandon();
     progress.reset();
     applyTheme(progress.theme);
+    audio.setPack(progress.sound);
     ui.updateCoins();
     ui.updateBoosters();
     ui.showScreen('home');

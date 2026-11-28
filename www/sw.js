@@ -1,5 +1,5 @@
 // Service Worker — oyunu tam oflayn işlədir
-const CACHE = 'prizma-v1.3.0';
+const CACHE = 'prizma-v1.4.0';
 const ASSETS = [
   './',
   'index.html',

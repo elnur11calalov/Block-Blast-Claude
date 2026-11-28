@@ -4,7 +4,7 @@
 
 export const GRID = 8;
 export const SAVE_KEY = 'prizma.save.v1';
-export const VERSION = '1.3.0';
+export const VERSION = '1.4.0';
 
 // Fiqurlar: [ad, nümunə, çəki, səviyyə(tier)]
 // tier 0 = çox kiçik, 3 = böyük/çətin
@@ -172,8 +172,97 @@ export const THEMES = [
     colors: ['#ff4d6a', '#ffa53a', '#ffd84d', '#3fe6a4', '#4cd6ff', '#7a8cff', '#c47bff'],
     accent: '#ffcf4a',
   },
+  // ─── Mərhələ 4: yeni temalar (şüşə və piksel üslubları ilə) ───
+  {
+    id: 'forest',
+    price: 2400,
+    style: 'gem',
+    dark: true,
+    bg: ['#1f5a3a', '#0e2f22', '#04140d'],
+    orbs: ['#3dff9a', '#c8ff4d', '#1fd1b5'],
+    board: { panel: 'rgba(4,22,14,0.7)', border: 'rgba(120,255,170,0.3)', socket: 'rgba(255,255,255,0.05)', socketHi: 'rgba(180,255,200,0.05)', cell: 'rgba(120,255,170,0.1)', line: 'rgba(150,255,190,0.24)' },
+    colors: ['#ff5a5f', '#ff9f43', '#ffd93d', '#6bff8f', '#2ee6c5', '#4d9bff', '#c77dff'],
+    accent: '#5bf08a',
+  },
+  {
+    id: 'aurora',
+    price: 2800,
+    style: 'glass',
+    dark: true,
+    bg: ['#0d3b4f', '#0a1a33', '#03050f'],
+    orbs: ['#3dffc8', '#7b5cff', '#ff5fd2'],
+    board: { panel: 'rgba(3,12,26,0.72)', border: 'rgba(100,255,220,0.32)', socket: 'rgba(255,255,255,0.05)', socketHi: 'rgba(120,255,230,0.05)', cell: 'rgba(110,240,220,0.1)', line: 'rgba(130,255,230,0.24)' },
+    colors: ['#ff4f8b', '#ff9a3c', '#ffe45c', '#3dffb0', '#3de0ff', '#6b8cff', '#c46bff'],
+    accent: '#5cffd6',
+  },
+  {
+    id: 'arcade',
+    price: 3000,
+    style: 'pixel',
+    dark: true,
+    bg: ['#1a1446', '#0b0a24', '#000000'],
+    orbs: ['#ff2e88', '#2ef2ff', '#ffe600'],
+    board: { panel: 'rgba(6,5,20,0.86)', border: 'rgba(255,230,0,0.4)', socket: 'rgba(80,90,255,0.1)', socketHi: 'rgba(255,255,255,0.04)', cell: 'rgba(90,100,255,0.14)', line: 'rgba(255,230,0,0.26)' },
+    colors: ['#ff3355', '#ff8c1a', '#ffe600', '#33ff66', '#33ccff', '#3d6bff', '#cc33ff'],
+    accent: '#ffe600',
+  },
+  {
+    id: 'lava',
+    price: 3200,
+    style: 'gem',
+    dark: true,
+    bg: ['#5a1208', '#2a0805', '#0a0202'],
+    orbs: ['#ff4d00', '#ffb800', '#ff006a'],
+    board: { panel: 'rgba(24,4,2,0.76)', border: 'rgba(255,120,40,0.42)', socket: 'rgba(255,140,80,0.06)', socketHi: 'rgba(255,200,150,0.05)', cell: 'rgba(255,120,60,0.11)', line: 'rgba(255,150,80,0.26)' },
+    colors: ['#ff2d55', '#ff7a1a', '#ffd23f', '#7cff6b', '#2fd6ff', '#5a7bff', '#d65cff'],
+    accent: '#ff7a1a',
+  },
+  {
+    id: 'sakura',
+    price: 3400,
+    style: 'candy',
+    dark: false,
+    bg: ['#ffe3ee', '#ffc9de', '#f5a3c5'],
+    orbs: ['#ffffff', '#ff9cc2', '#ffe9a8'],
+    board: { panel: 'rgba(255,255,255,0.45)', border: 'rgba(255,255,255,0.85)', socket: 'rgba(200,80,130,0.10)', socketHi: 'rgba(255,255,255,0.35)', cell: 'rgba(200,80,130,0.12)', line: 'rgba(255,255,255,0.85)' },
+    colors: ['#ff4f7e', '#ff9255', '#ffc93c', '#5ad68a', '#4cc3ef', '#8a83ff', '#d36bff'],
+    accent: '#ff5f97',
+  },
+  {
+    id: 'frost',
+    price: 3800,
+    style: 'glass',
+    dark: true,
+    bg: ['#2a6f9e', '#123a5e', '#06162b'],
+    orbs: ['#bff4ff', '#7fd3ff', '#ffffff'],
+    board: { panel: 'rgba(6,26,48,0.62)', border: 'rgba(200,240,255,0.45)', socket: 'rgba(255,255,255,0.06)', socketHi: 'rgba(220,245,255,0.06)', cell: 'rgba(190,235,255,0.12)', line: 'rgba(210,245,255,0.28)' },
+    colors: ['#ff6b8f', '#ffb15c', '#ffe680', '#6fffc4', '#7fe9ff', '#7fa8ff', '#c99bff'],
+    accent: '#9fe8ff',
+  },
+  {
+    id: 'galaxy',
+    price: 4500,
+    style: 'neon',
+    dark: true,
+    bg: ['#2d0b4e', '#0d0630', '#000008'],
+    orbs: ['#ff3df2', '#3d5cff', '#00e1ff'],
+    board: { panel: 'rgba(4,2,16,0.86)', border: 'rgba(255,90,245,0.38)', socket: 'rgba(120,90,255,0.08)', socketHi: 'rgba(255,120,250,0.05)', cell: 'rgba(140,100,255,0.14)', line: 'rgba(255,110,245,0.28)' },
+    colors: ['#ff3d8b', '#ffa23d', '#fff23d', '#3dff9e', '#3de8ff', '#5c6bff', '#ff3df2'],
+    accent: '#ff7af6',
+  },
 ];
 export const THEME_BY_ID = Object.fromEntries(THEMES.map((t) => [t.id, t]));
+
+// ─── Səs paketləri (Mərhələ 4) — hamısı Web Audio ilə sintez olunur (audio.js: PACKS) ───
+export const SOUND_PACKS = [
+  { id: 'prism', price: 0 },
+  { id: 'crystal', price: 600 },
+  { id: 'marimba', price: 900 },
+  { id: 'arcade', price: 1200 },
+  { id: 'zen', price: 1500 },
+  { id: 'synth', price: 2000 },
+];
+export const SOUND_BY_ID = Object.fromEntries(SOUND_PACKS.map((p) => [p.id, p]));
 
 // ─── Səviyyə sistemi ───
 export function xpForLevel(level) {
@@ -203,20 +292,40 @@ export const MISSION_TEMPLATES = [
   { type: 'perfect', goals: [1, 1, 2], reward: [80, 80, 160] },
 ];
 
+// ─── Həftəlik tapşırıqlar (Mərhələ 4) — bazar ertəsindən bazar ertəsinə (yerli vaxt) ───
+// Gündəlik tapşırıqlardan ayrıdır: daha böyük hədəflər, daha böyük mükafat, hamısı bitəndə sandıq.
+// "dailyc" — gündəlik çağırışı bitir, "dmiss" — gündəlik tapşırıq mükafatı götür
+export const WEEKLY_TEMPLATES = [
+  { type: 'lines', goals: [150, 250, 400], reward: [150, 220, 320] },
+  { type: 'games', goals: [10, 18, 28], reward: [120, 180, 260] },
+  { type: 'score', goals: [8000, 15000, 25000], reward: [150, 250, 380] },
+  { type: 'combo', goals: [6, 8, 10], reward: [140, 220, 320] },
+  { type: 'multi', goals: [6, 12, 20], reward: [140, 220, 320] },
+  { type: 'perfect', goals: [2, 4, 6], reward: [180, 280, 400] },
+  { type: 'blocks', goals: [1200, 2000, 3200], reward: [120, 180, 260] },
+  { type: 'dailyc', goals: [2, 4, 6], reward: [160, 260, 380] },
+  { type: 'dmiss', goals: [6, 10, 15], reward: [150, 230, 340] },
+];
+export const WEEKLY_COUNT = 5;
+// Bütün həftəlik tapşırıqlar alınanda açılan sandıq
+export const WEEKLY_CHEST = { coins: 500, bomb: 2, undo: 2, refresh: 2 };
+
 // ─── Uğurlar (achievements) — data-driven ───
 // Hər qrup bir göstəricini (metric) izləyir; səviyyələr: [hədəf, kristal, XP].
 // Uğurun id-si: "<qrup>_<səviyyə>" (məs. "combo_2"). Adlar i18n-də: ach_<qrup>, achd_<qrup>.
 export const ACHIEVEMENT_GROUPS = [
-  { id: 'games', metric: 'games', icon: 'play', tiers: [[1, 20, 50], [25, 60, 150], [100, 150, 400], [500, 400, 1000]] },
-  { id: 'score', metric: 'best', icon: 'crown', tiers: [[2000, 30, 80], [10000, 80, 200], [30000, 200, 500], [75000, 500, 1200]] },
-  { id: 'lines', metric: 'lines', icon: 'stats', tiers: [[50, 25, 60], [500, 80, 200], [2500, 200, 500], [10000, 500, 1200]] },
-  { id: 'combo', metric: 'bestCombo', icon: 'fire', tiers: [[3, 25, 60], [6, 70, 180], [10, 180, 450], [15, 400, 1000]] },
-  { id: 'multi', metric: 'maxLines', icon: 'star', tiers: [[2, 20, 50], [3, 50, 120], [4, 120, 300], [5, 300, 800]] },
-  { id: 'perfect', metric: 'perfect', icon: 'gem', tiers: [[1, 50, 120], [10, 150, 400], [50, 400, 1000]] },
-  { id: 'daily', metric: 'dailyDays', icon: 'calendar', tiers: [[1, 30, 80], [7, 100, 250], [30, 300, 800], [100, 800, 2000]] },
-  { id: 'streak', metric: 'loginStreak', icon: 'gift', tiers: [[3, 40, 100], [7, 120, 300], [30, 500, 1200]] },
-  { id: 'level', metric: 'level', icon: 'star', tiers: [[5, 50, 0], [10, 120, 0], [25, 300, 0], [50, 800, 0]] },
-  { id: 'themes', metric: 'themes', icon: 'themes', tiers: [[2, 40, 100], [4, 120, 300], [7, 400, 1000]] },
-  { id: 'time', metric: 'hours', icon: 'motion', tiers: [[1, 40, 100], [10, 150, 400], [50, 500, 1200]] },
-  { id: 'social', metric: 'friends', icon: 'user', tiers: [[1, 50, 120], [5, 150, 350]] },
+  { id: 'games', metric: 'games', icon: 'games', color: '#4f8bff', tiers: [[1, 20, 50], [25, 60, 150], [100, 150, 400], [500, 400, 1000]] },
+  { id: 'score', metric: 'best', icon: 'score', color: '#ffb020', tiers: [[2000, 30, 80], [10000, 80, 200], [30000, 200, 500], [75000, 500, 1200]] },
+  { id: 'lines', metric: 'lines', icon: 'lines', color: '#1fc3ff', tiers: [[50, 25, 60], [500, 80, 200], [2500, 200, 500], [10000, 500, 1200]] },
+  { id: 'combo', metric: 'bestCombo', icon: 'combo', color: '#ff5a36', tiers: [[3, 25, 60], [6, 70, 180], [10, 180, 450], [15, 400, 1000]] },
+  { id: 'multi', metric: 'maxLines', icon: 'multi', color: '#a65bff', tiers: [[2, 20, 50], [3, 50, 120], [4, 120, 300], [5, 300, 800]] },
+  { id: 'perfect', metric: 'perfect', icon: 'perfect', color: '#16d39a', tiers: [[1, 50, 120], [10, 150, 400], [50, 400, 1000]] },
+  { id: 'daily', metric: 'dailyDays', icon: 'daily', color: '#3a86ff', tiers: [[1, 30, 80], [7, 100, 250], [30, 300, 800], [100, 800, 2000]] },
+  { id: 'streak', metric: 'loginStreak', icon: 'streak', color: '#ff4f8b', tiers: [[3, 40, 100], [7, 120, 300], [30, 500, 1200]] },
+  { id: 'level', metric: 'level', icon: 'level', color: '#f5b400', tiers: [[5, 50, 0], [10, 120, 0], [25, 300, 0], [50, 800, 0]] },
+  { id: 'themes', metric: 'themes', icon: 'themes', color: '#c062ff', tiers: [[2, 40, 100], [4, 120, 300], [7, 400, 1000], [12, 800, 2000]] },
+  { id: 'sounds', metric: 'sounds', icon: 'sounds', color: '#e64fd8', tiers: [[2, 50, 120], [4, 150, 400], [6, 400, 1000]] },
+  { id: 'weekly', metric: 'weekly', icon: 'weekly', color: '#ff8a1f', tiers: [[3, 60, 150], [15, 200, 500], [50, 600, 1500]] },
+  { id: 'time', metric: 'hours', icon: 'time', color: '#14c4b4', tiers: [[1, 40, 100], [10, 150, 400], [50, 500, 1200]] },
+  { id: 'social', metric: 'friends', icon: 'social', color: '#ff6f91', tiers: [[1, 50, 120], [5, 150, 350]] },
 ];

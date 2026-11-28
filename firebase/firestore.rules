@@ -49,13 +49,15 @@ service cloud.firestore {
         && validBoard(board)
         && validEntry(request.resource.data);
       // Ya daha yüksək xal (ən azı 15 saniyə fasilə ilə — spam qarşısı),
-      // ya da yalnız ad/avatar yeniləməsi (xal və gedişlər dəyişmir)
+      // ya da yalnız ad/avatar yeniləməsi (xal və gedişlər dəyişmir).
+      // Gündəlik çağırış ("d-..."): gündə 1 cəhd — ilk nəticə yazıldıqdan sonra xal dəyişmir.
       allow update: if realAccount()
         && request.auth.uid == uid
         && validBoard(board)
         && validEntry(request.resource.data)
         && (
-          (request.resource.data.score > resource.data.score
+          (!board.matches('d-.*')
+            && request.resource.data.score > resource.data.score
             && request.time > resource.data.at + duration.value(15, 's'))
           || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'avatar', 'photo', 'at'])
         );

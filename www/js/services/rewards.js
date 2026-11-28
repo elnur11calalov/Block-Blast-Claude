@@ -108,6 +108,23 @@ export const rewards = {
     return coins;
   },
 
+  claimWeekly(i) {
+    const coins = progress.claimWeekly(i);
+    if (coins) this.grant('weekly', { coins });
+    return coins;
+  },
+
+  // Həftəlik sandıq (bütün həftəlik tapşırıqlar alınandan sonra)
+  openWeeklyChest() {
+    const r = progress.openWeeklyChest();
+    if (r) this.grant('weekly_chest', r);
+    return r;
+  },
+
+  buySound(id) {
+    return progress.buySound(id);
+  },
+
   gameOver(coins) {
     if (coins > 0) this.grant('gameover', { coins });
   },

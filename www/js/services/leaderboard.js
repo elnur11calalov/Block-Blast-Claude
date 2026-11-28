@@ -168,7 +168,8 @@ class Leaderboard {
             const snap = await fb.getDoc(ref).catch(() => null);
             if (snap && snap.exists()) {
               this._rememberBest(board, snap.data().score || 0);
-              if ((snap.data().score || 0) >= entry.score) delete mine[board];
+              // Gündəlik liderbordda nəticə bir dəfə yazılır (gündə 1 cəhd) — növbədə saxlamağa dəyməz
+              if ((snap.data().score || 0) >= entry.score || board.startsWith('d-')) delete mine[board];
             }
             continue;
           }

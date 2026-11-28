@@ -38,16 +38,19 @@ Firestore sənədi `users/{uid}`:
 | Gücləndiricilər | `b.<id>.e/s` | başlanğıc + Σe − Σs | eyni |
 | XP | `xp` (ümumi qazanılan) | cəm; səviyyə ümumi XP-dən hesablanır | G-sayğac |
 | Səviyyə mükafatı | `lr` (mükafatı verilmiş ən yüksək səviyyə) | maksimum | başqa cihazda verilmiş mükafat təkrarlanmır |
-| Toplanan statistika (oyunlar, ümumi xal, xətlər, bloklar, vaxt, təmiz taxta, gedişlər, təmizləyən gedişlər) | `st.*` | cəm | G-sayğac |
+| Toplanan statistika (oyunlar, ümumi xal, xətlər, bloklar, vaxt, təmiz taxta, gedişlər, təmizləyən gedişlər, dostlar, alınan həftəlik tapşırıqlar) | `st.*` | cəm | G-sayğac |
 | Rekord, ən uzun seriya, bir gedişdə / bir oyunda ən çox xətt, ən uzun oyun | `mx.*` | maksimum | |
 | Gündəlik çağırış: bugünkü rekord | `dy = {d, b}` | ən son gün qalib; eyni gündə maksimum | |
 | Gündəlik çağırış: oynanılan günlər | `dd` (UTC tarixləri, ən çox 400) | birləşmə (union) | gündəlik bonus gündə bir dəfə |
+| Gündəlik çağırış: cəhdlər | `da` (UTC tarixləri, ən çox 60) | birləşmə (union) | **hesab üzrə gündə 1 cəhd**: cəhd başlayan an tarix yazılır; `da` və ya `dd`-də varsa — həmin gün yeni cəhd yoxdur (yarımçıq oyun yalnız başladığı cihazda davam edir) |
 | Uğurlar: açılanlar / mükafatı alınanlar | `au` / `ac` | birləşmə (union) | açılan uğur göstərici azalsa da qalır; alınan başqa cihazda təkrar alınmır |
 | Son oyunlar (qrafik üçün) | `rg = [{t, s, l, d, m}]` (ən çox 30) | başlama vaxtına (`t`) görə birləşmə, eyni oyunda böyük xal qalır, ən son 30 | obyektlər siyahısı — Firestore iç-içə massiv qəbul etmir |
 | Açılmış temalar | `th` | birləşmə (union) | açılan heç vaxt itmir |
-| Seçilmiş tema, ad, avatar | `lw.<key> = [dəyər, vaxt]` | **son yazan qalib** (vaxt möhürü; bərabərlikdə dəyərin sətir müqayisəsi) | istifadəçi seçimi |
+| Açılmış səs paketləri | `sp` | birləşmə (union) | açılan heç vaxt itmir; naməlum id sayılmır |
+| Seçilmiş tema, səs paketi, ad, avatar | `lw.<key> = [dəyər, vaxt]` (`theme`, `sound`, `name`, `avatar`) | **son yazan qalib** (vaxt möhürü; bərabərlikdə dəyərin sətir müqayisəsi) | istifadəçi seçimi |
 | Gündəlik hədiyyə | `dl = { last, streak }` | ən son `last` tarixi qalib; bərabərlikdə böyük `streak` | bir gündə iki dəfə alınmır |
 | Gündəlik tapşırıqlar | `ms = { day, g, list, p, cl }` | ən son gün; kanonik siyahı ən tez yaradılandan (`g`); irəliləyiş: cəm (`score`, `combo` — maksimum); "alındı" — hər hansı cihazda alınıbsa | |
+| Həftəlik tapşırıqlar | `wk = { day, g, list, p, cl, ch }` (`day` — həftənin bazar ertəsi, yerli vaxt) | gündəlik tapşırıqlarla eyni qaydalar; sandıq (`ch`) — hər hansı cihazda açılıbsa açılıb | alınan həftəlik tapşırıqlar `st.weekly` sayğacında (uğur üçün) |
 | Pulsuz dirçəliş günü | `rv` | ən son tarix | |
 | Təlimat keçilib | `tu` | VƏ YA (OR) | |
 | Ayarlar (səs, dil, titrəşim) | — | **sinxronlanmır**, cihaza aiddir | |
@@ -95,3 +98,10 @@ qonaq profilinə keçir (hesab məlumatı buludda qalır, yenidən girişdə qay
 * Müştəri tərəfli oyunda kristal/xal tam qorunmur (istifadəçi öz sənədini yaza bilir) —
   liderbord üçün əlavə yoxlamalar Security Rules-dadır, tam qoruma isə serverdə gedişlərin
   təkrar oynadılması ilə mümkündür (gələcək).
+
+## Gündəlik liderbord: gündə 1 nəticə
+
+`leaderboards/d-YYYY-MM-DD/entries/{uid}` sənədi yalnız **bir dəfə** xal ilə yazılır: Security Rules
+gündəlik lövhədə xalın sonradan artırılmasına icazə vermir (yalnız ad/avatar yenilənə bilər).
+Klientdə də cəhd başladığı an `da`-ya yazılır, ona görə yenidən başlamaq və ya başqa cihazda
+ikinci dəfə oynamaq mümkün deyil.

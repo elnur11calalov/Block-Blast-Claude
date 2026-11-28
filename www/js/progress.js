@@ -2,8 +2,8 @@
 // Model (profile-model.js) + localStorage + hadisələr. Bulud sinxronu bu sinfin
 // "changed" hadisəsini dinləyir (services/cloud-sync.js) — oyun heç vaxt gözləmir.
 import { storage } from './storage.js';
-import { THEMES } from './config.js';
-import { ProfileModel, freshState, migrateV1, sanitizeState, todayKey } from './profile-model.js';
+import { THEMES, SOUND_PACKS } from './config.js';
+import { ProfileModel, freshState, migrateV1, sanitizeState, todayKey, weekKey } from './profile-model.js';
 import { emptyReplica, newReplicaId, sanitizeReplica } from './sync-merge.js';
 
 const KEY_V1 = 'prizma.profile.v1';
@@ -23,6 +23,7 @@ class Progress {
     this.listeners = new Set();
     this._saveT = 0;
     this.m.ensureMissions();
+    this.m.ensureWeekly();
     this.save(true);
   }
 
@@ -99,8 +100,9 @@ class Progress {
   _replace(state) {
     this.m = new ProfileModel(state);
     this.m.ensureMissions();
+    this.m.ensureWeekly();
     this.save(true);
-    for (const t of ['coins', 'boosters', 'theme', 'profile', 'account']) this.emit(t);
+    for (const t of ['coins', 'boosters', 'theme', 'sound', 'profile', 'account']) this.emit(t);
     this.emit('changed');
   }
 
@@ -198,6 +200,30 @@ class Progress {
     this._touch('theme');
   }
 
+  // ─── Səs paketləri ───
+  get sound() {
+    return this.m.sound;
+  }
+  ownsSound(id) {
+    return this.m.ownsSound(id);
+  }
+  soundCount() {
+    return this.m.soundCount();
+  }
+  buySound(id) {
+    const pk = SOUND_PACKS.find((p) => p.id === id);
+    if (!pk || this.ownsSound(id)) return true;
+    if (!this.m.spend(pk.price)) return false;
+    this.m.unlockSound(id);
+    this._touch('coins');
+    return true;
+  }
+  setSound(id) {
+    if (!this.ownsSound(id)) return;
+    this.m.setLww('sound', id);
+    this._touch('sound');
+  }
+
   // ─── Gündəlik hədiyyə (mükafatı rewards.js tətbiq edir) ───
   dailyStatus() {
     return this.m.dailyStatus();
@@ -225,18 +251,51 @@ class Progress {
     this.ensureMissions();
     return this.m.missions();
   }
+  // Oyun hadisəsi həm gündəlik, həm də həftəlik tapşırıqlara düşür
   missionEvent(type, value, mode = 'add') {
     this.ensureMissions();
+    this.ensureWeekly();
     const done = this.m.missionEvent(type, value, mode);
-    if (!done.length && !this.m.s.meta.dirty) return;
+    const wdone = this.m.weeklyEvent(type, value, mode);
+    if (!done.length && !wdone.length && !this.m.s.meta.dirty) return;
     this.save();
     this.emit('changed');
     done.forEach((m) => this.emit('mission', m));
+    wdone.forEach((m) => this.emit('weekly', m));
   }
   claimMission(i) {
     const r = this.m.markMissionClaimed(i);
+    if (r) {
+      this._touch();
+      this.missionEvent('dmiss', 1);
+    }
+    return r;
+  }
+
+  // ─── Həftəlik tapşırıqlar ───
+  ensureWeekly() {
+    if (this.m.ensureWeekly()) this._touch();
+  }
+  weekly() {
+    this.ensureWeekly();
+    return this.m.weekly();
+  }
+  claimWeekly(i) {
+    const r = this.m.markWeeklyClaimed(i);
     if (r) this._touch();
     return r;
+  }
+  weeklyChestReady() {
+    return this.m.weeklyChestReady();
+  }
+  openWeeklyChest() {
+    const r = this.m.openWeeklyChest();
+    if (r) this._touch();
+    return r;
+  }
+  weeklyReady() {
+    this.ensureWeekly();
+    return this.m.weeklyReady();
   }
   missionsReady() {
     this.ensureMissions();
@@ -272,6 +331,12 @@ class Progress {
   }
   dailyDays() {
     return this.m.dailyDays();
+  }
+  dailyAttempted(key) {
+    return this.m.dailyAttempted(key);
+  }
+  markDailyAttempt(key) {
+    if (this.m.markDailyAttempt(key)) this._touch();
   }
 
   // ─── Uğurlar (achievements.js idarə edir) ───
@@ -342,8 +407,9 @@ class Progress {
       return; // köhnə bulud — növbəti yazma onu düzəldəcək
     }
     this.m.ensureMissions();
+    this.m.ensureWeekly();
     this.save();
-    for (const t of ['coins', 'boosters', 'theme', 'profile', 'cloud']) this.emit(t);
+    for (const t of ['coins', 'boosters', 'theme', 'sound', 'profile', 'cloud']) this.emit(t);
   }
 
   /**
@@ -381,8 +447,9 @@ class Progress {
     this.m.setOthers(cloud.replicas || {});
     this.m.changed();
     this.m.ensureMissions();
+    this.m.ensureWeekly();
     this.save(true);
-    for (const t of ['coins', 'boosters', 'theme', 'profile', 'account', 'changed']) this.emit(t);
+    for (const t of ['coins', 'boosters', 'theme', 'sound', 'profile', 'account', 'changed']) this.emit(t);
   }
 
   updateAccount(account) {
@@ -406,4 +473,4 @@ class Progress {
 }
 
 export const progress = new Progress();
-export { todayKey };
+export { todayKey, weekKey };

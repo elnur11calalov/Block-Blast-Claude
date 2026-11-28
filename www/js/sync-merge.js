@@ -9,11 +9,11 @@ import { xpForLevel } from './config.js';
 // Hər hesabın başlanğıc hədiyyəsi (replika başına deyil, hesab başına bir dəfə)
 export const BASE = Object.freeze({ coins: 150, boosters: { undo: 2, bomb: 1, refresh: 2 } });
 export const BOOSTER_IDS = ['undo', 'bomb', 'refresh'];
-export const ADD_STATS = ['games', 'totalScore', 'lines', 'perfect', 'blocks', 'time', 'moves', 'clears', 'friends'];
+export const ADD_STATS = ['games', 'totalScore', 'lines', 'perfect', 'blocks', 'time', 'moves', 'clears', 'friends', 'weekly'];
 export const MAX_STATS = ['best', 'bestCombo', 'maxLines', 'maxLinesGame', 'longestGame'];
 // Son oyunlar: hər replikada ən çox bu qədər, birləşmiş görünüşdə də bu qədər
 export const RECENT_MAX = 30;
-export const LWW_KEYS = ['theme', 'name', 'avatar'];
+export const LWW_KEYS = ['theme', 'name', 'avatar', 'sound'];
 // Tapşırıq növləri: "max" olanlar cihazlar arasında maksimumla, qalanları cəmlə birləşir
 export const MAX_MISSIONS = new Set(['score', 'combo']);
 
@@ -45,18 +45,24 @@ export function emptyReplica(epoch = 0, now = Date.now()) {
     b: { undo: { e: 0, s: 0 }, bomb: { e: 0, s: 0 }, refresh: { e: 0, s: 0 } },
     xp: 0,
     lr: 1,
-    st: { games: 0, totalScore: 0, lines: 0, perfect: 0, blocks: 0, time: 0, moves: 0, clears: 0, friends: 0 },
+    st: { games: 0, totalScore: 0, lines: 0, perfect: 0, blocks: 0, time: 0, moves: 0, clears: 0, friends: 0, weekly: 0 },
     mx: { best: 0, bestCombo: 0, maxLines: 0, maxLinesGame: 0, longestGame: 0 },
     th: ['prism'],
-    lw: { theme: ['prism', 0], name: [null, 0], avatar: [null, 0] },
+    // Səs paketləri (açılanlar — artan çoxluq)
+    sp: ['prism'],
+    lw: { theme: ['prism', 0], name: [null, 0], avatar: [null, 0], sound: ['prism', 0] },
     dl: { last: null, streak: 0 },
     ms: { day: null, g: 0, list: [], p: {}, cl: {} },
+    // Həftəlik tapşırıqlar: həftə (bazar ertəsinin tarixi), siyahı, irəliləyiş, alınanlar, sandıq
+    wk: { day: null, g: 0, list: [], p: {}, cl: {}, ch: false },
     // Son oyunlar: { t: başlama vaxtı (ms), s: xal, l: xətt, d: müddət (s), m: gediş }
     // (Firestore iç-içə massivləri qəbul etmir — obyektlər siyahısı)
     rg: [],
     // Gündəlik çağırış: bugünkü rekord və oynanılan günlər (UTC tarixləri)
     dy: { d: null, b: 0 },
     dd: [],
+    // Gündəlik çağırış cəhdləri: cəhd BAŞLAYAN kimi tarix əlavə olunur (hesab üzrə gündə 1 cəhd)
+    da: [],
     // Uğurlar: açılanlar və mükafatı alınanlar (artan çoxluqlar)
     au: [],
     ac: [],
@@ -98,6 +104,23 @@ export function mergeRecent(lists) {
   return [...byT.values()].sort((a, b) => a.t - b.t).slice(-RECENT_MAX);
 }
 
+// Tapşırıq qeydi (gündəlik "ms" və həftəlik "wk" eyni formadadır)
+function sanitizeMissions(m, max) {
+  const list = Array.isArray(m.list) ? m.list.slice(0, max) : [];
+  const out = {
+    day: dateStr(m.day),
+    g: num(m.g),
+    list: list
+      .filter((x) => x && typeof x.type === 'string')
+      .map((x) => ({ type: str(x.type, 16), goal: Math.max(1, num(x.goal, 1e9)), reward: num(x.reward, 1e5) })),
+    p: {},
+    cl: {},
+  };
+  if (m.p && typeof m.p === 'object') for (const k of Object.keys(m.p).slice(0, 16)) out.p[k] = num(m.p[k], 1e9);
+  if (m.cl && typeof m.cl === 'object') for (const k of Object.keys(m.cl).slice(0, 16)) out.cl[k] = m.cl[k] === true;
+  return out;
+}
+
 // Buluddan gələn (etibarsız ola biləcək) replikanı təmizlə
 export function sanitizeReplica(r) {
   const out = emptyReplica(0, 0);
@@ -114,28 +137,21 @@ export function sanitizeReplica(r) {
   for (const k of ADD_STATS) out.st[k] = num(r.st && r.st[k]);
   for (const k of MAX_STATS) out.mx[k] = num(r.mx && r.mx[k], 1e9);
   if (Array.isArray(r.th)) out.th = Array.from(new Set(['prism', ...r.th.map((x) => str(x, 24)).filter(Boolean)])).slice(0, 64);
+  if (Array.isArray(r.sp)) out.sp = Array.from(new Set(['prism', ...r.sp.map((x) => str(x, 24)).filter(Boolean)])).slice(0, 32);
   for (const k of LWW_KEYS) {
     const v = r.lw && r.lw[k];
     if (Array.isArray(v)) out.lw[k] = [str(v[0], k === 'avatar' ? 512 : 32), num(v[1])];
   }
   if (r.dl) out.dl = { last: dateStr(r.dl.last), streak: Math.floor(num(r.dl.streak, 1e5)) };
-  if (r.ms) {
-    const list = Array.isArray(r.ms.list) ? r.ms.list.slice(0, 6) : [];
-    out.ms = {
-      day: dateStr(r.ms.day),
-      g: num(r.ms.g),
-      list: list
-        .filter((m) => m && typeof m.type === 'string')
-        .map((m) => ({ type: str(m.type, 16), goal: Math.max(1, num(m.goal, 1e9)), reward: num(m.reward, 1e5) })),
-      p: {},
-      cl: {},
-    };
-    if (r.ms.p && typeof r.ms.p === 'object') for (const k of Object.keys(r.ms.p).slice(0, 16)) out.ms.p[k] = num(r.ms.p[k], 1e9);
-    if (r.ms.cl && typeof r.ms.cl === 'object') for (const k of Object.keys(r.ms.cl).slice(0, 16)) out.ms.cl[k] = r.ms.cl[k] === true;
+  if (r.ms) out.ms = sanitizeMissions(r.ms, 6);
+  if (r.wk) {
+    out.wk = sanitizeMissions(r.wk, 8);
+    out.wk.ch = r.wk.ch === true;
   }
   out.rg = sanitizeRecent(r.rg);
   if (r.dy) out.dy = { d: dateStr(r.dy.d), b: Math.floor(num(r.dy.b, 1e8)) };
   out.dd = dateList(r.dd, 400);
+  out.da = dateList(r.da, 60);
   out.au = idList(r.au, 300);
   out.ac = idList(r.ac, 300);
   out.rv = dateStr(r.rv);
@@ -151,15 +167,18 @@ export function emptyAgg() {
     b: { undo: { e: 0, s: 0 }, bomb: { e: 0, s: 0 }, refresh: { e: 0, s: 0 } },
     xp: 0,
     lr: 1,
-    st: { games: 0, totalScore: 0, lines: 0, perfect: 0, blocks: 0, time: 0, moves: 0, clears: 0, friends: 0 },
+    st: { games: 0, totalScore: 0, lines: 0, perfect: 0, blocks: 0, time: 0, moves: 0, clears: 0, friends: 0, weekly: 0 },
     mx: { best: 0, bestCombo: 0, maxLines: 0, maxLinesGame: 0, longestGame: 0 },
     th: new Set(['prism']),
+    sp: new Set(['prism']),
+    wkRecs: [],
     rgLists: [],
     dy: { d: null, b: 0 },
     dd: new Set(),
+    da: new Set(),
     au: new Set(),
     ac: new Set(),
-    lw: { theme: ['prism', 0], name: [null, 0], avatar: [null, 0] },
+    lw: { theme: ['prism', 0], name: [null, 0], avatar: [null, 0], sound: ['prism', 0] },
     dl: { last: null, streak: 0 },
     msRecs: [],
     rv: null,
@@ -186,6 +205,8 @@ export function addToAgg(agg, r) {
   for (const k of ADD_STATS) agg.st[k] += r.st[k];
   for (const k of MAX_STATS) if (r.mx[k] > agg.mx[k]) agg.mx[k] = r.mx[k];
   for (const id of r.th) agg.th.add(id);
+  for (const id of r.sp) agg.sp.add(id);
+  if (r.wk && r.wk.day) agg.wkRecs.push(r.wk);
   for (const k of LWW_KEYS) if (r.lw[k][1] > 0 && lwwWins(agg.lw[k], r.lw[k])) agg.lw[k] = r.lw[k];
   // Gündəlik hədiyyə: ən son tarix qalib; bərabərlikdə ən böyük seriya
   if (r.dl.last && (!agg.dl.last || r.dl.last > agg.dl.last || (r.dl.last === agg.dl.last && r.dl.streak > agg.dl.streak))) {
@@ -195,6 +216,7 @@ export function addToAgg(agg, r) {
   if (r.rg && r.rg.length) agg.rgLists.push(r.rg);
   agg.dy = mergeDaily(agg.dy, r.dy);
   for (const d of r.dd) agg.dd.add(d);
+  for (const d of r.da) agg.da.add(d);
   for (const a of r.au) agg.au.add(a);
   for (const a of r.ac) agg.ac.add(a);
   if (r.rv && (!agg.rv || r.rv > agg.rv)) agg.rv = r.rv;
@@ -219,6 +241,8 @@ export function combineAgg(a, b) {
   for (const k of ADD_STATS) out.st[k] = a.st[k] + b.st[k];
   for (const k of MAX_STATS) out.mx[k] = Math.max(a.mx[k], b.mx[k]);
   out.th = new Set([...a.th, ...b.th]);
+  out.sp = new Set([...a.sp, ...b.sp]);
+  out.wkRecs = a.wkRecs.concat(b.wkRecs);
   for (const k of LWW_KEYS) out.lw[k] = a.lw[k][1] > 0 && !(b.lw[k][1] > 0 && lwwWins(a.lw[k], b.lw[k])) ? a.lw[k] : b.lw[k];
   const dls = [a.dl, b.dl].filter((d) => d.last);
   out.dl = dls.reduce((best, d) => (!best.last || d.last > best.last || (d.last === best.last && d.streak > best.streak) ? d : best), { last: null, streak: 0 });
@@ -226,6 +250,7 @@ export function combineAgg(a, b) {
   out.rgLists = a.rgLists.concat(b.rgLists);
   out.dy = mergeDaily(a.dy, b.dy);
   out.dd = new Set([...a.dd, ...b.dd]);
+  out.da = new Set([...a.da, ...b.da]);
   out.au = new Set([...a.au, ...b.au]);
   out.ac = new Set([...a.ac, ...b.ac]);
   out.rv = [a.rv, b.rv].filter(Boolean).sort().pop() || null;
@@ -288,7 +313,9 @@ export function mergeMissions(msRecs) {
     }
     return { type: def.type, goal: def.goal, reward: def.reward, progress: Math.min(def.goal, progress), claimed };
   });
-  return { day, list };
+  // Həftəlik sandıq: hər hansı cihazda açılıbsa — açılıb
+  const chest = recs.some((m) => m.ch === true);
+  return { day, list, chest };
 }
 
 // Replikada "əhəmiyyətli" irəliləyiş varmı? (qonaq → hesab toqquşması üçün)
