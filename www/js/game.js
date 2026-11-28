@@ -11,6 +11,7 @@ import { progress } from './progress.js';
 import { t } from './i18n.js';
 import { rewards } from './services/rewards.js';
 import { leaderboard } from './services/leaderboard.js';
+import { burst } from './effects.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const DAILY_SAVE_KEY = 'prizma.save.daily.v1';
@@ -170,27 +171,11 @@ export class Game {
   // ─── Effektlər ───
   _burstCell(i, color, power = 1) {
     const L = this.L;
-    const P = this.renderer.particles;
-    const q = this.renderer.quality;
     const cell = L.cell;
     const cx = L.boardX + (i % GRID) * cell + cell / 2;
     const cy = L.boardY + ((i / GRID) | 0) * cell + cell / 2;
-    const nb = Math.round((q >= 1 ? 2 : 1) * power);
-    for (let k = 0; k < nb; k++) {
-      P.spawn(P_BEAD, cx + rand(-cell, cell) * 0.3, cy + rand(-cell, cell) * 0.3, rand(-170, 170), rand(-520, -140), rand(1.0, 1.6), cell * rand(0.26, 0.42), color, 1250, 0.2);
-    }
-    const ns = Math.round((q >= 1 ? 3 : 1) * power);
-    for (let k = 0; k < ns; k++) {
-      const a = Math.random() * Math.PI * 2;
-      const sp = rand(80, 320);
-      P.spawn(P_SPARK, cx, cy, Math.cos(a) * sp, Math.sin(a) * sp, rand(0.35, 0.7), cell * rand(0.5, 0.95), color, 0, 3.2);
-    }
-    if (q >= 1 || Math.random() < 0.5) {
-      P.spawn(P_SHARD, cx, cy, rand(-240, 240), rand(-420, -100), rand(0.7, 1.0), cell * rand(0.28, 0.4), color, 1400, 0.3, rand(-14, 14));
-    }
-    if (Math.random() < 0.35 * power) {
-      P.spawn(P_STAR, cx + rand(-cell, cell) * 0.5, cy + rand(-cell, cell) * 0.5, rand(-20, 20), rand(-60, -20), rand(0.6, 1.0), cell * rand(0.7, 1.2), color, 0, 0.5);
-    }
+    // Seçilmiş xətt təmizləmə effekti (effects.js)
+    burst(this.effect || 'classic', this.renderer.particles, cx, cy, cell, color, power, this.renderer.quality);
   }
 
   _confetti(n = 80) {

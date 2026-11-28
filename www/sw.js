@@ -12,6 +12,8 @@ const ASSETS = [
   'js/renderer.js',
   'js/particles.js',
   'js/game.js',
+  'js/effects.js',
+  'js/preview.js',
   'js/ui.js',
   'js/icons.js',
   'js/audio.js',

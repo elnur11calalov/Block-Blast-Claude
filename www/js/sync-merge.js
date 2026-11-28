@@ -13,7 +13,9 @@ export const ADD_STATS = ['games', 'totalScore', 'lines', 'perfect', 'blocks', '
 export const MAX_STATS = ['best', 'bestCombo', 'maxLines', 'maxLinesGame', 'longestGame'];
 // Son oyunlar: hər replikada ən çox bu qədər, birləşmiş görünüşdə də bu qədər
 export const RECENT_MAX = 30;
-export const LWW_KEYS = ['theme', 'name', 'avatar', 'sound'];
+export const LWW_KEYS = ['theme', 'name', 'avatar', 'sound', 'board', 'effect'];
+// Kolleksiya çoxluqları (açılanlar — yalnız artır): sahə → standart (pulsuz) element
+export const OWN_SETS = { th: 'prism', sp: 'prism', bs: 'theme', ef: 'classic' };
 // Tapşırıq növləri: "max" olanlar cihazlar arasında maksimumla, qalanları cəmlə birləşir
 export const MAX_MISSIONS = new Set(['score', 'combo']);
 
@@ -48,9 +50,11 @@ export function emptyReplica(epoch = 0, now = Date.now()) {
     st: { games: 0, totalScore: 0, lines: 0, perfect: 0, blocks: 0, time: 0, moves: 0, clears: 0, friends: 0, weekly: 0 },
     mx: { best: 0, bestCombo: 0, maxLines: 0, maxLinesGame: 0, longestGame: 0 },
     th: ['prism'],
-    // Səs paketləri (açılanlar — artan çoxluq)
+    // Səs paketləri, lövhə görünüşləri, effektlər (açılanlar — artan çoxluqlar)
     sp: ['prism'],
-    lw: { theme: ['prism', 0], name: [null, 0], avatar: [null, 0], sound: ['prism', 0] },
+    bs: ['theme'],
+    ef: ['classic'],
+    lw: { theme: ['prism', 0], name: [null, 0], avatar: [null, 0], sound: ['prism', 0], board: ['theme', 0], effect: ['classic', 0] },
     dl: { last: null, streak: 0 },
     ms: { day: null, g: 0, list: [], p: {}, cl: {} },
     // Həftəlik tapşırıqlar: həftə (bazar ertəsinin tarixi), siyahı, irəliləyiş, alınanlar, sandıq
@@ -136,8 +140,9 @@ export function sanitizeReplica(r) {
   out.lr = Math.max(1, Math.floor(num(r.lr, 1e5)));
   for (const k of ADD_STATS) out.st[k] = num(r.st && r.st[k]);
   for (const k of MAX_STATS) out.mx[k] = num(r.mx && r.mx[k], 1e9);
-  if (Array.isArray(r.th)) out.th = Array.from(new Set(['prism', ...r.th.map((x) => str(x, 24)).filter(Boolean)])).slice(0, 64);
-  if (Array.isArray(r.sp)) out.sp = Array.from(new Set(['prism', ...r.sp.map((x) => str(x, 24)).filter(Boolean)])).slice(0, 32);
+  for (const [k, def] of Object.entries(OWN_SETS)) {
+    if (Array.isArray(r[k])) out[k] = Array.from(new Set([def, ...r[k].map((x) => str(x, 24)).filter(Boolean)])).slice(0, 64);
+  }
   for (const k of LWW_KEYS) {
     const v = r.lw && r.lw[k];
     if (Array.isArray(v)) out.lw[k] = [str(v[0], k === 'avatar' ? 512 : 32), num(v[1])];
@@ -171,6 +176,8 @@ export function emptyAgg() {
     mx: { best: 0, bestCombo: 0, maxLines: 0, maxLinesGame: 0, longestGame: 0 },
     th: new Set(['prism']),
     sp: new Set(['prism']),
+    bs: new Set(['theme']),
+    ef: new Set(['classic']),
     wkRecs: [],
     rgLists: [],
     dy: { d: null, b: 0 },
@@ -178,7 +185,7 @@ export function emptyAgg() {
     da: new Set(),
     au: new Set(),
     ac: new Set(),
-    lw: { theme: ['prism', 0], name: [null, 0], avatar: [null, 0], sound: ['prism', 0] },
+    lw: { theme: ['prism', 0], name: [null, 0], avatar: [null, 0], sound: ['prism', 0], board: ['theme', 0], effect: ['classic', 0] },
     dl: { last: null, streak: 0 },
     msRecs: [],
     rv: null,
@@ -204,8 +211,7 @@ export function addToAgg(agg, r) {
   if (r.lr > agg.lr) agg.lr = r.lr;
   for (const k of ADD_STATS) agg.st[k] += r.st[k];
   for (const k of MAX_STATS) if (r.mx[k] > agg.mx[k]) agg.mx[k] = r.mx[k];
-  for (const id of r.th) agg.th.add(id);
-  for (const id of r.sp) agg.sp.add(id);
+  for (const k of Object.keys(OWN_SETS)) for (const id of r[k]) agg[k].add(id);
   if (r.wk && r.wk.day) agg.wkRecs.push(r.wk);
   for (const k of LWW_KEYS) if (r.lw[k][1] > 0 && lwwWins(agg.lw[k], r.lw[k])) agg.lw[k] = r.lw[k];
   // Gündəlik hədiyyə: ən son tarix qalib; bərabərlikdə ən böyük seriya
@@ -240,8 +246,7 @@ export function combineAgg(a, b) {
   out.lr = Math.max(a.lr, b.lr);
   for (const k of ADD_STATS) out.st[k] = a.st[k] + b.st[k];
   for (const k of MAX_STATS) out.mx[k] = Math.max(a.mx[k], b.mx[k]);
-  out.th = new Set([...a.th, ...b.th]);
-  out.sp = new Set([...a.sp, ...b.sp]);
+  for (const k of Object.keys(OWN_SETS)) out[k] = new Set([...a[k], ...b[k]]);
   out.wkRecs = a.wkRecs.concat(b.wkRecs);
   for (const k of LWW_KEYS) out.lw[k] = a.lw[k][1] > 0 && !(b.lw[k][1] > 0 && lwwWins(a.lw[k], b.lw[k])) ? a.lw[k] : b.lw[k];
   const dls = [a.dl, b.dl].filter((d) => d.last);

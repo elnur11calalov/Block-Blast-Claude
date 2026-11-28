@@ -125,6 +125,14 @@ export const rewards = {
     return progress.buySound(id);
   },
 
+  // Lövhə görünüşü / effekt və s. (kind: 'board' | 'effect' | 'theme' | 'sound')
+  buyCosmetic(kind, id) {
+    const price = progress.priceOf(kind, id);
+    const ok = progress.buy(kind, id);
+    if (ok && price) emit({ type: 'spend', source: kind + ':' + id, amount: price });
+    return ok;
+  },
+
   gameOver(coins) {
     if (coins > 0) this.grant('gameover', { coins });
   },

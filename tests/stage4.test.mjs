@@ -184,3 +184,72 @@ test('temalar və səs paketləri: id unikal, qiymətlər, adlar 4 dildə', () =
   for (const p of SOUND_PACKS) for (const { id } of LANGS) assert.ok(STRINGS[id]['sp_' + p.id] && STRINGS[id]['spd_' + p.id], `${id}: ${p.id}`);
   for (const tpl of WEEKLY_TEMPLATES) for (const { id } of LANGS) assert.ok(STRINGS[id]['m_' + tpl.type], `${id}: m_${tpl.type}`);
 });
+
+// ─── Lövhə görünüşləri və effektlər (kolleksiya) ───
+import { BOARDS, EFFECTS } from '../www/js/config.js';
+import { Particles } from '../www/js/particles.js';
+import { burst, EFFECT_IDS } from '../www/js/effects.js';
+
+test('lövhə və effekt: alış, seçim, iki cihazda sinxron', () => {
+  const { a, b } = twoDevices();
+  a.addCoins(10000);
+  assert.equal(a.selected('board'), 'theme');
+  assert.equal(a.selected('effect'), 'classic');
+  for (const [kind, id] of [['board', 'wood'], ['effect', 'fireworks']]) {
+    const price = (kind === 'board' ? BOARDS : EFFECTS).find((x) => x.id === id).price;
+    const before = a.coins;
+    assert.equal(a.owns(kind, id), false);
+    assert.ok(a.spend(price));
+    a.unlock(kind, id);
+    a.setLww(kind, id);
+    assert.equal(a.coins, before - price);
+    assert.equal(a.selected(kind), id);
+  }
+  sync(a, b);
+  assert.equal(b.selected('board'), 'wood');
+  assert.equal(b.selected('effect'), 'fireworks');
+  assert.equal(b.ownedCount('board'), 2);
+  assert.equal(b.ownedCount('effect'), 2);
+});
+
+test('alınmamış və ya naməlum lövhə/effekt seçilə bilməz; köhnə replika itkisiz', () => {
+  const m = new ProfileModel(freshState());
+  m.setLww('board', 'gold');
+  m.setLww('effect', 'nope');
+  assert.equal(m.selected('board'), 'theme');
+  assert.equal(m.selected('effect'), 'classic');
+  const r = sanitizeReplica({ bs: ['gold', 'nope'], lw: { board: ['gold', 3] } });
+  assert.deepEqual(r.bs, ['theme', 'gold', 'nope']);
+  assert.deepEqual(r.ef, ['classic']);
+  const m2 = new ProfileModel({ ...freshState(), me: r });
+  assert.equal(m2.selected('board'), 'gold');
+  assert.equal(m2.ownedCount('board'), 2, 'naməlum sayılmır');
+});
+
+test('hər effekt hissəcik yaradır, 3 saniyəlik simulyasiyada dəyərlər sonludur və hamısı sönür', () => {
+  assert.deepEqual([...EFFECT_IDS].sort(), EFFECTS.map((e) => e.id).sort());
+  for (const id of EFFECT_IDS) {
+    const P = new Particles(900);
+    for (let x = 0; x < 8; x++) burst(id, P, 40 + x * 44, 200, 44, 1 + (x % 7), 1, 1);
+    assert.ok(P.count > 0, id);
+    for (let k = 0; k < 120; k++) {
+      P.update(1 / 40, 800);
+      for (let i = 0; i < P.count; i++) assert.ok(Number.isFinite(P.x[i]) && Number.isFinite(P.y[i]), id);
+    }
+    assert.equal(P.count, 0, `${id}: 3 saniyədən sonra hissəcik qalmamalıdır`);
+    // kiçik önizləmə miqyası
+    const Q = new Particles(400);
+    burst(id, Q, 50, 50, 20, 2, 1, 1, 0.45);
+    assert.ok(Q.count > 0, id + ' (miqyas)');
+  }
+});
+
+test('lövhə, effekt, səs paketi adları və təsvirləri 4 dildə', () => {
+  for (const { id } of LANGS) {
+    for (const b of BOARDS) assert.ok(STRINGS[id]['b_' + b.id] && STRINGS[id]['bd_' + b.id], `${id}: ${b.id}`);
+    for (const e of EFFECTS) assert.ok(STRINGS[id]['e_' + e.id] && STRINGS[id]['ed_' + e.id], `${id}: ${e.id}`);
+  }
+  assert.equal(new Set(BOARDS.map((b) => b.id)).size, BOARDS.length);
+  assert.equal(BOARDS[0].price, 0);
+  assert.equal(EFFECTS[0].price, 0);
+});

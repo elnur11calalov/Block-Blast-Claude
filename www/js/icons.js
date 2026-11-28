@@ -123,6 +123,8 @@ export const ACH_ICON = {
   weekly: F('<path d="M3 10h18v9.5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="currentColor"/><path d="M3 10a6 6 0 0 1 6-6h6a6 6 0 0 1 6 6z" fill="currentColor" fill-opacity=".7"/><rect x="10" y="8.5" width="4" height="5.5" rx="1.2" fill="#000" fill-opacity=".35"/><path d="M3 10h18" stroke="#000" stroke-opacity=".25" stroke-width="1.4"/>'),
   // səs paketləri (nota)
   sounds: F('<path d="M9 17.5V5.6l11-2.1v11.8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><circle cx="6.3" cy="17.6" r="3.3" fill="currentColor"/><circle cx="17.3" cy="15.4" r="3.3" fill="currentColor"/><path d="M9 9.2l11-2.1" stroke="currentColor" stroke-width="2.4"/>'),
+  // fırça + parıltı (dizayner: lövhə və effektlər)
+  decor: F('<path d="M14.5 3.5l6 6-8.2 8.2-6-6z" fill="currentColor"/><path d="M6.3 11.7l6 6-1.6 1.6c-1.7 1.7-4.6 1.9-6.6.6l-1.6-1.1 1.3-1.3c1-1 1-2.6 0-3.6z" fill="currentColor" fill-opacity=".7"/><path d="M14.5 3.5l6 6" stroke="#000" stroke-opacity=".25" stroke-width="1.6"/><path d="M19 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z" fill="currentColor"/>'),
   // kubok
   trophy: F('<path d="M7 3h10v6.5a5 5 0 0 1-10 0z" fill="currentColor"/><path d="M7 5H4a3.3 3.3 0 0 0 3.6 4.4M17 5h3a3.3 3.3 0 0 1-3.6 4.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M10.5 14h3v3.5h-3z" fill="currentColor"/><rect x="7" y="17.5" width="10" height="3.5" rx="1.2" fill="currentColor"/><path d="M9.5 5.2v4" stroke="#fff" stroke-opacity=".55" stroke-width="1.6" stroke-linecap="round"/>'),
 };

@@ -20,6 +20,7 @@ function metrics() {
     hours: Math.floor((st.time || 0) / 3600),
     friends: st.friends || 0,
     sounds: progress.soundCount(),
+    decor: progress.ownedCount('board') - 1 + (progress.ownedCount('effect') - 1),
     weekly: st.weekly || 0,
   };
 }

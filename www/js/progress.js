@@ -3,7 +3,7 @@
 // "changed" hadisəsini dinləyir (services/cloud-sync.js) — oyun heç vaxt gözləmir.
 import { storage } from './storage.js';
 import { THEMES, SOUND_PACKS } from './config.js';
-import { ProfileModel, freshState, migrateV1, sanitizeState, todayKey, weekKey } from './profile-model.js';
+import { ProfileModel, freshState, migrateV1, sanitizeState, todayKey, weekKey, COSMETICS } from './profile-model.js';
 import { emptyReplica, newReplicaId, sanitizeReplica } from './sync-merge.js';
 
 const KEY_V1 = 'prizma.profile.v1';
@@ -102,7 +102,7 @@ class Progress {
     this.m.ensureMissions();
     this.m.ensureWeekly();
     this.save(true);
-    for (const t of ['coins', 'boosters', 'theme', 'sound', 'profile', 'account']) this.emit(t);
+    for (const t of ['coins', 'boosters', 'theme', 'sound', 'board', 'effect', 'profile', 'account']) this.emit(t);
     this.emit('changed');
   }
 
@@ -198,6 +198,41 @@ class Progress {
     if (!this.ownsTheme(id)) return;
     this.m.setLww('theme', id);
     this._touch('theme');
+  }
+
+  // ─── Kolleksiya (tema, səs, lövhə, effekt) — ümumi API ───
+  owns(kind, id) {
+    return this.m.owns(kind, id);
+  }
+  selected(kind) {
+    return this.m.selected(kind);
+  }
+  ownedCount(kind) {
+    return this.m.ownedCount(kind);
+  }
+  priceOf(kind, id) {
+    const it = COSMETICS[kind] && COSMETICS[kind].list.find((x) => x.id === id);
+    return it ? it.price : null;
+  }
+  buy(kind, id) {
+    const price = this.priceOf(kind, id);
+    if (price === null) return false;
+    if (this.owns(kind, id)) return true;
+    if (!this.m.spend(price)) return false;
+    this.m.unlock(kind, id);
+    this._touch('coins');
+    return true;
+  }
+  select(kind, id) {
+    if (!this.owns(kind, id)) return;
+    this.m.setLww(COSMETICS[kind].lw, id);
+    this._touch(kind);
+  }
+  get board() {
+    return this.m.selected('board');
+  }
+  get effect() {
+    return this.m.selected('effect');
   }
 
   // ─── Səs paketləri ───
@@ -409,7 +444,7 @@ class Progress {
     this.m.ensureMissions();
     this.m.ensureWeekly();
     this.save();
-    for (const t of ['coins', 'boosters', 'theme', 'sound', 'profile', 'cloud']) this.emit(t);
+    for (const t of ['coins', 'boosters', 'theme', 'sound', 'board', 'effect', 'profile', 'cloud']) this.emit(t);
   }
 
   /**
@@ -449,7 +484,7 @@ class Progress {
     this.m.ensureMissions();
     this.m.ensureWeekly();
     this.save(true);
-    for (const t of ['coins', 'boosters', 'theme', 'sound', 'profile', 'account', 'changed']) this.emit(t);
+    for (const t of ['coins', 'boosters', 'theme', 'sound', 'board', 'effect', 'profile', 'account', 'changed']) this.emit(t);
   }
 
   updateAccount(account) {

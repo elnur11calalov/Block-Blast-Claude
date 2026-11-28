@@ -1,6 +1,6 @@
 // Canvas render mühərriki — əvvəlcədən hazırlanmış (keşlənmiş) spritlarla yüksək FPS
 import { GRID } from './config.js';
-import { Particles, P_BEAD, P_SPARK, P_SHARD, P_STAR, P_CONFETTI } from './particles.js';
+import { Particles, P_BEAD, P_SPARK, P_SHARD, P_STAR, P_CONFETTI, P_HEART, P_FLAME, P_BUBBLE, P_PETAL, P_PIXEL } from './particles.js';
 
 export const GRAY = 8;
 export const WHITE = 9;
@@ -20,6 +20,12 @@ function mix(hex, target, t) {
   const [r, g, b] = hexToRgb(hex);
   const [r2, g2, b2] = target === 'w' ? [255, 255, 255] : target === 'k' ? [0, 0, 0] : hexToRgb(target);
   return `rgb(${Math.round(r + (r2 - r) * t)},${Math.round(g + (g2 - g) * t)},${Math.round(b + (b2 - b) * t)})`;
+}
+// İki rəngin qarışığı, şəffaflıqla
+function mixA(hex, target, t, a) {
+  const [r, g, b] = hexToRgb(hex);
+  const [r2, g2, b2] = hexToRgb(target);
+  return `rgba(${Math.round(r + (r2 - r) * t)},${Math.round(g + (g2 - g) * t)},${Math.round(b + (b2 - b) * t)},${a})`;
 }
 function rgba(hex, a) {
   const [r, g, b] = hexToRgb(hex);
@@ -285,6 +291,530 @@ function drawPixel(ctx, x, y, s, c) {
 
 const STYLE_FN = { gem: drawGem, bead: drawBead, neon: drawNeon, candy: drawCandy, glass: drawGlass, pixel: drawPixel };
 
+// Mərhələ 4 effektlərinin hissəcik spritları
+function drawParticleExtra(ctx, type, S, col) {
+  const h = S / 2;
+  if (type === P_HEART) {
+    ctx.translate(h, h * 1.05);
+    const k = S * 0.034;
+    ctx.beginPath();
+    ctx.moveTo(0, 6 * k);
+    ctx.bezierCurveTo(-9 * k, 0, -11 * k, -7 * k, -5.5 * k, -9 * k);
+    ctx.bezierCurveTo(-2.5 * k, -10 * k, -0.5 * k, -8 * k, 0, -6 * k);
+    ctx.bezierCurveTo(0.5 * k, -8 * k, 2.5 * k, -10 * k, 5.5 * k, -9 * k);
+    ctx.bezierCurveTo(11 * k, -7 * k, 9 * k, 0, 0, 6 * k);
+    ctx.closePath();
+    const g = ctx.createLinearGradient(0, -10 * k, 0, 6 * k);
+    g.addColorStop(0, mix(col, 'w', 0.45));
+    g.addColorStop(1, mix(col, 'k', 0.15));
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.lineWidth = S * 0.03;
+    ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.beginPath();
+    ctx.ellipse(-5 * k, -5.5 * k, 2 * k, 1.2 * k, -0.6, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (type === P_FLAME) {
+    const g = ctx.createRadialGradient(h, h, 0, h, h, h);
+    g.addColorStop(0, 'rgba(255,255,240,1)');
+    g.addColorStop(0.2, 'rgba(255,220,120,0.95)');
+    g.addColorStop(0.45, mixA(col, '#ff7a1a', 0.5, 0.55));
+    g.addColorStop(1, 'rgba(255,60,0,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, S, S);
+  } else if (type === P_BUBBLE) {
+    const r = h * 0.9;
+    const g = ctx.createRadialGradient(h, h, r * 0.55, h, h, r);
+    g.addColorStop(0, rgba(col, 0.05));
+    g.addColorStop(0.85, rgba(col, 0.35));
+    g.addColorStop(1, rgba(col, 0.6));
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(h, h, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.lineWidth = S * 0.035;
+    ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+    ctx.lineWidth = S * 0.05;
+    ctx.beginPath();
+    ctx.arc(h, h, r * 0.68, Math.PI * 1.1, Math.PI * 1.45);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.95)';
+    ctx.beginPath();
+    ctx.arc(h + r * 0.35, h - r * 0.4, S * 0.04, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (type === P_PETAL) {
+    ctx.translate(h, h);
+    const L = h * 0.85;
+    ctx.beginPath();
+    ctx.moveTo(0, -L);
+    ctx.quadraticCurveTo(L * 0.85, -L * 0.2, 0, L);
+    ctx.quadraticCurveTo(-L * 0.85, -L * 0.2, 0, -L);
+    ctx.closePath();
+    const g = ctx.createLinearGradient(0, -L, 0, L);
+    g.addColorStop(0, mix(col, 'w', 0.7));
+    g.addColorStop(0.6, mix(col, 'w', 0.25));
+    g.addColorStop(1, col);
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.strokeStyle = rgba('#ffffff', 0.5);
+    ctx.lineWidth = S * 0.02;
+    ctx.beginPath();
+    ctx.moveTo(0, -L * 0.7);
+    ctx.lineTo(0, L * 0.8);
+    ctx.stroke();
+  } else if (type === P_PIXEL) {
+    const q = S * 0.7;
+    const o = (S - q) / 2;
+    const p = q / 4;
+    ctx.fillStyle = mix(col, 'k', 0.35);
+    ctx.fillRect(o, o, q, q);
+    ctx.fillStyle = col;
+    ctx.fillRect(o + p * 0.5, o + p * 0.5, q - p, q - p);
+    ctx.fillStyle = mix(col, 'w', 0.55);
+    ctx.fillRect(o + p * 0.5, o + p * 0.5, q - p, p * 0.8);
+    ctx.fillStyle = 'rgba(255,255,255,0.9)';
+    ctx.fillRect(o + p, o + p * 1.3, p * 0.8, p * 0.8);
+  }
+}
+
+
+// ─────────────────────────────────────────────────────────────
+//  Lövhə görünüşləri — hamısı prosedural (fayl yoxdur), bir dəfə keşlənir
+// ─────────────────────────────────────────────────────────────
+// Deterministik təsadüf (lövhə hər dəfə eyni görünsün)
+function seeded(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// Hər xana üçün ümumi forma
+function eachCell(x0, y0, cell, pad, fn) {
+  for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) fn(x0 + pad + x * cell, y0 + pad + y * cell, x, y);
+}
+
+// Oyuq (çuxur) xana: daxili kölgə + aşağı işıq
+function wellCell(ctx, cx, cy, cell, ins, r, fill, shadow, light, line) {
+  rr(ctx, cx + ins, cy + ins, cell - ins * 2, cell - ins * 2, r);
+  ctx.fillStyle = fill;
+  ctx.fill();
+  ctx.save();
+  ctx.clip();
+  ctx.fillStyle = shadow;
+  ctx.fillRect(cx, cy, cell, cell * 0.22);
+  ctx.fillStyle = light;
+  ctx.fillRect(cx, cy + cell * 0.82, cell, cell * 0.18);
+  ctx.restore();
+  if (line) {
+    rr(ctx, cx + ins + 0.5, cy + ins + 0.5, cell - ins * 2 - 1, cell - ins * 2 - 1, r);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = line;
+    ctx.stroke();
+  }
+}
+
+function panelShadow(ctx, x0, y0, W, R, fill, shadow = 'rgba(0,0,0,0.55)') {
+  ctx.save();
+  ctx.shadowColor = shadow;
+  ctx.shadowBlur = 22;
+  ctx.shadowOffsetY = 8;
+  rr(ctx, x0, y0, W, W, R);
+  ctx.fillStyle = fill;
+  ctx.fill();
+  ctx.restore();
+}
+
+export const BOARD_SKINS = {
+  // Temanın öz lövhəsi
+  theme(ctx, x0, y0, B, cell, pad, th) {
+    const W = B + pad * 2;
+    const R = Math.max(10, cell * 0.32);
+    panelShadow(ctx, x0, y0, W, R, th.board.panel, th.dark ? 'rgba(0,0,0,0.55)' : 'rgba(90,40,140,0.25)');
+    rr(ctx, x0, y0, W, W, R);
+    ctx.fillStyle = th.board.panel;
+    ctx.fill();
+    const g = ctx.createLinearGradient(0, y0, 0, y0 + B);
+    g.addColorStop(0, 'rgba(255,255,255,0.06)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = th.board.border;
+    ctx.stroke();
+    const ins = Math.max(1.5, cell * 0.06);
+    eachCell(x0, y0, cell, pad, (cx, cy) =>
+      wellCell(ctx, cx, cy, cell, ins, cell * 0.16, th.board.cell || th.board.socket, th.dark ? 'rgba(0,0,0,0.22)' : 'rgba(80,40,120,0.07)', th.board.socketHi, th.board.line)
+    );
+  },
+
+  // Şüşə: buzlu şəffaf panel, diaqonal əks işıq, parlaq kənar
+  glass(ctx, x0, y0, B, cell, pad, th) {
+    const W = B + pad * 2;
+    const R = Math.max(12, cell * 0.36);
+    panelShadow(ctx, x0, y0, W, R, 'rgba(10,10,30,0.35)', 'rgba(0,0,0,0.45)');
+    rr(ctx, x0, y0, W, W, R);
+    let g = ctx.createLinearGradient(x0, y0, x0 + W, y0 + W);
+    g.addColorStop(0, 'rgba(255,255,255,0.2)');
+    g.addColorStop(0.5, 'rgba(255,255,255,0.07)');
+    g.addColorStop(1, 'rgba(255,255,255,0.14)');
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = 'rgba(255,255,255,0.09)';
+    ctx.beginPath();
+    ctx.moveTo(x0 + W * 0.15, y0);
+    ctx.lineTo(x0 + W * 0.42, y0);
+    ctx.lineTo(x0, y0 + W * 0.42);
+    ctx.lineTo(x0, y0 + W * 0.15);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(x0 + W * 0.52, y0);
+    ctx.lineTo(x0 + W * 0.58, y0);
+    ctx.lineTo(x0, y0 + W * 0.58);
+    ctx.lineTo(x0, y0 + W * 0.52);
+    ctx.fill();
+    ctx.restore();
+    rr(ctx, x0 + 1, y0 + 1, W - 2, W - 2, R);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+    ctx.stroke();
+    rr(ctx, x0 + 4, y0 + 4, W - 8, W - 8, R - 3);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = rgba(th.accent, 0.35);
+    ctx.stroke();
+    const ins = Math.max(1.5, cell * 0.06);
+    eachCell(x0, y0, cell, pad, (cx, cy) => {
+      rr(ctx, cx + ins, cy + ins, cell - ins * 2, cell - ins * 2, cell * 0.2);
+      g = ctx.createLinearGradient(0, cy, 0, cy + cell);
+      g.addColorStop(0, 'rgba(0,0,0,0.16)');
+      g.addColorStop(1, 'rgba(255,255,255,0.08)');
+      ctx.fillStyle = g;
+      ctx.fill();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+      ctx.stroke();
+    });
+  },
+
+  // Taxta: isti rəngli taxta, damarlar, oyulmuş xanalar
+  wood(ctx, x0, y0, B, cell, pad, th) {
+    const W = B + pad * 2;
+    const R = Math.max(10, cell * 0.28);
+    const rnd = seeded(7);
+    panelShadow(ctx, x0, y0, W, R, '#5a3417');
+    rr(ctx, x0, y0, W, W, R);
+    let g = ctx.createLinearGradient(x0, y0, x0 + W, y0 + W);
+    g.addColorStop(0, '#9a6232');
+    g.addColorStop(0.5, '#7a4a22');
+    g.addColorStop(1, '#5c3416');
+    ctx.fillStyle = g;
+    ctx.fill();
+    // iç taxta
+    const ix = x0 + pad * 0.55;
+    const iw = W - pad * 1.1;
+    rr(ctx, ix, ix - x0 + y0, iw, iw, R * 0.7);
+    g = ctx.createLinearGradient(0, y0, 0, y0 + W);
+    g.addColorStop(0, '#c48a52');
+    g.addColorStop(1, '#a06a38');
+    ctx.fillStyle = g;
+    ctx.fill();
+    // damarlar
+    ctx.save();
+    rr(ctx, x0, y0, W, W, R);
+    ctx.clip();
+    for (let k = 0; k < 46; k++) {
+      const yy = y0 + rnd() * W;
+      ctx.beginPath();
+      ctx.moveTo(x0 - 5, yy);
+      const amp = 2 + rnd() * 6;
+      for (let xx = 0; xx <= W + 10; xx += 12) ctx.lineTo(x0 + xx, yy + Math.sin(xx * 0.03 + k) * amp + Math.sin(xx * 0.11 + k * 2) * 1.2);
+      ctx.lineWidth = 0.6 + rnd() * 1.4;
+      ctx.strokeStyle = rnd() < 0.5 ? 'rgba(70,35,10,0.22)' : 'rgba(255,220,170,0.1)';
+      ctx.stroke();
+    }
+    // düyünlər
+    for (let k = 0; k < 3; k++) {
+      const kx = x0 + rnd() * W;
+      const ky = y0 + rnd() * W;
+      const rg = ctx.createRadialGradient(kx, ky, 0, kx, ky, 10 + rnd() * 8);
+      rg.addColorStop(0, 'rgba(60,28,8,0.45)');
+      rg.addColorStop(1, 'rgba(60,28,8,0)');
+      ctx.fillStyle = rg;
+      ctx.fillRect(kx - 20, ky - 20, 40, 40);
+    }
+    ctx.restore();
+    rr(ctx, x0 + 0.75, y0 + 0.75, W - 1.5, W - 1.5, R);
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'rgba(255,210,150,0.35)';
+    ctx.stroke();
+    const ins = Math.max(1.5, cell * 0.07);
+    eachCell(x0, y0, cell, pad, (cx, cy) => wellCell(ctx, cx, cy, cell, ins, cell * 0.14, 'rgba(70,35,12,0.38)', 'rgba(40,18,4,0.35)', 'rgba(255,220,170,0.16)', 'rgba(50,22,6,0.35)'));
+  },
+
+  // Neon şəbəkə: qara panel, parlayan xətlər (temanın rəngi)
+  neon(ctx, x0, y0, B, cell, pad, th) {
+    const W = B + pad * 2;
+    const R = Math.max(10, cell * 0.3);
+    const ac = th.accent;
+    panelShadow(ctx, x0, y0, W, R, 'rgba(3,2,10,0.92)');
+    rr(ctx, x0, y0, W, W, R);
+    ctx.fillStyle = 'rgba(3,2,12,0.92)';
+    ctx.fill();
+    ctx.save();
+    ctx.shadowColor = ac;
+    ctx.shadowBlur = 18;
+    rr(ctx, x0 + 1.5, y0 + 1.5, W - 3, W - 3, R);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = ac;
+    ctx.stroke();
+    ctx.restore();
+    rr(ctx, x0 + 1.5, y0 + 1.5, W - 3, W - 3, R);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+    ctx.stroke();
+    const ins = Math.max(2, cell * 0.08);
+    ctx.save();
+    ctx.shadowColor = ac;
+    ctx.shadowBlur = 6;
+    eachCell(x0, y0, cell, pad, (cx, cy) => {
+      rr(ctx, cx + ins, cy + ins, cell - ins * 2, cell - ins * 2, cell * 0.18);
+      ctx.fillStyle = rgba(ac, 0.05);
+      ctx.fill();
+      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = rgba(ac, 0.5);
+      ctx.stroke();
+    });
+    ctx.restore();
+  },
+
+  // Mərmər: açıq daş, boz damarlar
+  marble(ctx, x0, y0, B, cell, pad, th) {
+    const W = B + pad * 2;
+    const R = Math.max(10, cell * 0.3);
+    const rnd = seeded(11);
+    panelShadow(ctx, x0, y0, W, R, '#d9d5e2', 'rgba(0,0,0,0.45)');
+    rr(ctx, x0, y0, W, W, R);
+    let g = ctx.createLinearGradient(x0, y0, x0 + W, y0 + W);
+    g.addColorStop(0, '#f7f5fa');
+    g.addColorStop(0.6, '#e3dfeb');
+    g.addColorStop(1, '#cfc9da');
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.save();
+    ctx.clip();
+    for (let k = 0; k < 9; k++) {
+      let px = x0 + rnd() * W;
+      let py = y0 - 10;
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      while (py < y0 + W + 10) {
+        px += (rnd() - 0.5) * 34;
+        py += 8 + rnd() * 18;
+        ctx.lineTo(px, py);
+      }
+      ctx.lineWidth = 0.6 + rnd() * 1.8;
+      ctx.strokeStyle = k % 3 === 0 ? 'rgba(160,130,60,0.35)' : 'rgba(90,85,110,0.28)';
+      ctx.stroke();
+    }
+    ctx.restore();
+    rr(ctx, x0 + 1, y0 + 1, W - 2, W - 2, R);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(190,160,90,0.75)';
+    ctx.stroke();
+    const ins = Math.max(1.5, cell * 0.06);
+    eachCell(x0, y0, cell, pad, (cx, cy) => wellCell(ctx, cx, cy, cell, ins, cell * 0.16, 'rgba(90,80,120,0.13)', 'rgba(60,50,90,0.14)', 'rgba(255,255,255,0.5)', 'rgba(110,100,140,0.22)'));
+  },
+
+  // Buz: soyuq mavi, şaxta çatları
+  ice(ctx, x0, y0, B, cell, pad, th) {
+    const W = B + pad * 2;
+    const R = Math.max(12, cell * 0.34);
+    const rnd = seeded(23);
+    panelShadow(ctx, x0, y0, W, R, 'rgba(40,110,170,0.6)', 'rgba(0,20,60,0.5)');
+    rr(ctx, x0, y0, W, W, R);
+    let g = ctx.createLinearGradient(x0, y0, x0 + W * 0.3, y0 + W);
+    g.addColorStop(0, 'rgba(200,240,255,0.55)');
+    g.addColorStop(0.5, 'rgba(110,190,240,0.42)');
+    g.addColorStop(1, 'rgba(60,140,210,0.5)');
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.save();
+    ctx.clip();
+    for (let k = 0; k < 7; k++) {
+      let px = x0 + rnd() * W;
+      let py = y0 + rnd() * W;
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      for (let j = 0; j < 6; j++) {
+        px += (rnd() - 0.5) * 60;
+        py += (rnd() - 0.5) * 60;
+        ctx.lineTo(px, py);
+      }
+      ctx.lineWidth = 0.7 + rnd();
+      ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+      ctx.stroke();
+    }
+    for (let k = 0; k < 30; k++) {
+      ctx.fillStyle = `rgba(255,255,255,${0.2 + rnd() * 0.5})`;
+      ctx.beginPath();
+      ctx.arc(x0 + rnd() * W, y0 + rnd() * W, 0.6 + rnd() * 1.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+    rr(ctx, x0 + 1, y0 + 1, W - 2, W - 2, R);
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = 'rgba(235,250,255,0.85)';
+    ctx.stroke();
+    const ins = Math.max(1.5, cell * 0.06);
+    eachCell(x0, y0, cell, pad, (cx, cy) => wellCell(ctx, cx, cy, cell, ins, cell * 0.2, 'rgba(255,255,255,0.12)', 'rgba(20,70,130,0.2)', 'rgba(255,255,255,0.2)', 'rgba(255,255,255,0.35)'));
+  },
+
+  // Polad: fırçalanmış metal, pərçimlər, bərk kənar
+  metal(ctx, x0, y0, B, cell, pad, th) {
+    const W = B + pad * 2;
+    const R = Math.max(8, cell * 0.22);
+    const rnd = seeded(5);
+    panelShadow(ctx, x0, y0, W, R, '#4a515c');
+    rr(ctx, x0, y0, W, W, R);
+    let g = ctx.createLinearGradient(0, y0, 0, y0 + W);
+    g.addColorStop(0, '#a3abb8');
+    g.addColorStop(0.45, '#6d7482');
+    g.addColorStop(0.55, '#7d8592');
+    g.addColorStop(1, '#4f5562');
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.save();
+    ctx.clip();
+    for (let k = 0; k < 140; k++) {
+      ctx.fillStyle = rnd() < 0.5 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)';
+      ctx.fillRect(x0, y0 + rnd() * W, W, 0.6 + rnd());
+    }
+    ctx.restore();
+    ctx.lineWidth = 1.5;
+    rr(ctx, x0 + 0.75, y0 + 0.75, W - 1.5, W - 1.5, R);
+    ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+    ctx.stroke();
+    // pərçimlər
+    const rv = Math.max(2.5, pad * 0.28);
+    for (const [px, py] of [[x0 + pad * 0.5, y0 + pad * 0.5], [x0 + W - pad * 0.5, y0 + pad * 0.5], [x0 + pad * 0.5, y0 + W - pad * 0.5], [x0 + W - pad * 0.5, y0 + W - pad * 0.5]]) {
+      const rg = ctx.createRadialGradient(px - rv * 0.3, py - rv * 0.3, 0, px, py, rv);
+      rg.addColorStop(0, '#f2f4f8');
+      rg.addColorStop(0.6, '#8a919e');
+      rg.addColorStop(1, '#3c424c');
+      ctx.fillStyle = rg;
+      ctx.beginPath();
+      ctx.arc(px, py, rv, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const ins = Math.max(1.5, cell * 0.06);
+    eachCell(x0, y0, cell, pad, (cx, cy) => wellCell(ctx, cx, cy, cell, ins, cell * 0.1, '#2b3039', 'rgba(0,0,0,0.4)', 'rgba(255,255,255,0.12)', 'rgba(255,255,255,0.14)'));
+  },
+
+  // Kosmos: dumanlıq, ulduzlar
+  space(ctx, x0, y0, B, cell, pad, th) {
+    const W = B + pad * 2;
+    const R = Math.max(10, cell * 0.32);
+    const rnd = seeded(3);
+    panelShadow(ctx, x0, y0, W, R, '#0b0820');
+    rr(ctx, x0, y0, W, W, R);
+    let g = ctx.createRadialGradient(x0 + W * 0.5, y0 + W * 0.4, 0, x0 + W * 0.5, y0 + W * 0.5, W * 0.75);
+    g.addColorStop(0, '#24154f');
+    g.addColorStop(1, '#06041a');
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.save();
+    ctx.clip();
+    const neb = [[0.25, 0.3, '#ff4fd8'], [0.75, 0.65, th.accent], [0.55, 0.15, '#3d7bff']];
+    for (const [nx, ny, nc] of neb) {
+      const rg = ctx.createRadialGradient(x0 + W * nx, y0 + W * ny, 0, x0 + W * nx, y0 + W * ny, W * 0.42);
+      rg.addColorStop(0, rgba(nc, 0.28));
+      rg.addColorStop(1, rgba(nc, 0));
+      ctx.fillStyle = rg;
+      ctx.fillRect(x0, y0, W, W);
+    }
+    for (let k = 0; k < 90; k++) {
+      const r0 = rnd() < 0.08 ? 1.6 : 0.4 + rnd() * 0.9;
+      ctx.fillStyle = `rgba(255,255,255,${0.35 + rnd() * 0.6})`;
+      ctx.beginPath();
+      ctx.arc(x0 + rnd() * W, y0 + rnd() * W, r0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+    rr(ctx, x0 + 1, y0 + 1, W - 2, W - 2, R);
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'rgba(190,170,255,0.55)';
+    ctx.stroke();
+    const ins = Math.max(1.5, cell * 0.06);
+    eachCell(x0, y0, cell, pad, (cx, cy) => {
+      rr(ctx, cx + ins, cy + ins, cell - ins * 2, cell - ins * 2, cell * 0.18);
+      ctx.fillStyle = 'rgba(255,255,255,0.045)';
+      ctx.fill();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = 'rgba(200,190,255,0.16)';
+      ctx.stroke();
+    });
+  },
+
+  // Qızıl: tünd məxmər, naxışlı qızıl çərçivə
+  gold(ctx, x0, y0, B, cell, pad, th) {
+    const W = B + pad * 2;
+    const R = Math.max(10, cell * 0.26);
+    panelShadow(ctx, x0, y0, W, R, '#2a0a16');
+    rr(ctx, x0, y0, W, W, R);
+    let g = ctx.createRadialGradient(x0 + W / 2, y0 + W / 2, 0, x0 + W / 2, y0 + W / 2, W * 0.72);
+    g.addColorStop(0, '#4a1428');
+    g.addColorStop(1, '#1a0610');
+    ctx.fillStyle = g;
+    ctx.fill();
+    const fw = Math.max(3, pad * 0.62);
+    const gg = ctx.createLinearGradient(x0, y0, x0 + W, y0 + W);
+    gg.addColorStop(0, '#fff3b0');
+    gg.addColorStop(0.3, '#e0aa22');
+    gg.addColorStop(0.55, '#fff0a0');
+    gg.addColorStop(0.8, '#b07c00');
+    gg.addColorStop(1, '#ffe27a');
+    rr(ctx, x0 + fw / 2, y0 + fw / 2, W - fw, W - fw, R - fw / 2);
+    ctx.lineWidth = fw;
+    ctx.strokeStyle = gg;
+    ctx.stroke();
+    rr(ctx, x0 + fw + 1.5, y0 + fw + 1.5, W - fw * 2 - 3, W - fw * 2 - 3, Math.max(4, R - fw));
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(255,220,120,0.6)';
+    ctx.stroke();
+    // künc naxışları (romb)
+    const k = fw * 1.4;
+    for (const [px, py] of [[x0 + fw, y0 + fw], [x0 + W - fw, y0 + fw], [x0 + fw, y0 + W - fw], [x0 + W - fw, y0 + W - fw]]) {
+      ctx.beginPath();
+      ctx.moveTo(px, py - k);
+      ctx.lineTo(px + k, py);
+      ctx.lineTo(px, py + k);
+      ctx.lineTo(px - k, py);
+      ctx.closePath();
+      ctx.fillStyle = gg;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(120,70,0,0.6)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+    const ins = Math.max(1.5, cell * 0.06);
+    eachCell(x0, y0, cell, pad, (cx, cy) => wellCell(ctx, cx, cy, cell, ins, cell * 0.14, 'rgba(0,0,0,0.32)', 'rgba(0,0,0,0.3)', 'rgba(255,210,120,0.1)', 'rgba(255,205,100,0.32)'));
+  },
+};
+
+export function drawBoard(ctx, x0, y0, B, cell, pad, theme, skin = 'theme') {
+  (BOARD_SKINS[skin] || BOARD_SKINS.theme)(ctx, x0, y0, B, cell, pad, theme);
+}
+
 export class Renderer {
   constructor(canvas) {
     this.canvas = canvas;
@@ -495,7 +1025,7 @@ export class Renderer {
       ctx.fill();
       ctx.fillStyle = 'rgba(255,255,255,0.45)';
       ctx.fillRect(S * 0.22, S * 0.34, S * 0.56, S * 0.08);
-    }
+    } else drawParticleExtra(ctx, type, S, col);
     this.cache.set(key, c);
     return c;
   }
@@ -519,65 +1049,22 @@ export class Renderer {
     return c;
   }
 
+  setBoardSkin(id) {
+    if (this.boardSkin === id) return;
+    this.boardSkin = id;
+    this.boardImg = null;
+  }
+
   boardImage() {
     if (this.boardImg) return this.boardImg;
     const { B, cell, pad } = this.L;
-    const th = this.theme;
     const d = this.dpr;
     const m = 24; // kölgə üçün kənar
     const size = B + pad * 2 + m * 2;
     const c = makeCanvas(size * d, size * d);
     const ctx = c.getContext('2d');
     ctx.scale(d, d);
-    const x0 = m;
-    const y0 = m;
-    const R = Math.max(10, cell * 0.32);
-    // kölgə
-    ctx.save();
-    ctx.shadowColor = th.dark ? 'rgba(0,0,0,0.55)' : 'rgba(90,40,140,0.25)';
-    ctx.shadowBlur = 22;
-    ctx.shadowOffsetY = 8;
-    rr(ctx, x0, y0, B + pad * 2, B + pad * 2, R);
-    ctx.fillStyle = th.board.panel;
-    ctx.fill();
-    ctx.restore();
-    rr(ctx, x0, y0, B + pad * 2, B + pad * 2, R);
-    ctx.fillStyle = th.board.panel;
-    ctx.fill();
-    // yuxarıdan yumşaq işıq
-    const g = ctx.createLinearGradient(0, y0, 0, y0 + B);
-    g.addColorStop(0, 'rgba(255,255,255,0.06)');
-    g.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = g;
-    ctx.fill();
-    ctx.lineWidth = 1.5;
-    ctx.strokeStyle = th.board.border;
-    ctx.stroke();
-    // yuvalar
-    const ins = Math.max(1.5, cell * 0.06);
-    for (let y = 0; y < GRID; y++) {
-      for (let x = 0; x < GRID; x++) {
-        const cx = x0 + pad + x * cell;
-        const cy = y0 + pad + y * cell;
-        // Xana: aydın görünən dolğu + nazik kənar xətti + daxili kölgə/işıq
-        rr(ctx, cx + ins, cy + ins, cell - ins * 2, cell - ins * 2, cell * 0.16);
-        ctx.fillStyle = th.board.cell || th.board.socket;
-        ctx.fill();
-        ctx.save();
-        ctx.clip();
-        ctx.fillStyle = th.dark ? 'rgba(0,0,0,0.22)' : 'rgba(80,40,120,0.07)';
-        ctx.fillRect(cx, cy, cell, cell * 0.2);
-        ctx.fillStyle = th.board.socketHi;
-        ctx.fillRect(cx, cy + cell * 0.82, cell, cell * 0.18);
-        ctx.restore();
-        if (th.board.line) {
-          rr(ctx, cx + ins + 0.5, cy + ins + 0.5, cell - ins * 2 - 1, cell - ins * 2 - 1, cell * 0.16);
-          ctx.lineWidth = 1;
-          ctx.strokeStyle = th.board.line;
-          ctx.stroke();
-        }
-      }
-    }
+    drawBoard(ctx, m, m, B, cell, pad, this.theme, this.boardSkin || 'theme');
     this.boardImg = { img: c, x: -pad - m, y: -pad - m, size };
     return this.boardImg;
   }
@@ -1000,4 +1487,41 @@ export function drawThemePreview(canvas, theme) {
       fn(ctx, ox + x * s, oy + y * s, s, theme.colors[map[ch]]);
     }
   }
+}
+
+// ─── Mağaza önizləməsi: fon + lövhə (görünüşü ilə) + nümunə bloklar ───
+const SCENE = ['........', '.11.....', '.1...33.', '....233.', '45617234', '.5..66..', '.55.6...', '........'];
+export function drawScene(ctx, W, H, theme, board = 'theme', opts = {}) {
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, theme.bg[0]);
+  g.addColorStop(0.55, theme.bg[1]);
+  g.addColorStop(1, theme.bg[2]);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+  // fon parıltıları
+  for (const [ox, oy, oc] of [[0.15, 0.2, theme.orbs[0]], [0.85, 0.75, theme.orbs[1]]]) {
+    const rg = ctx.createRadialGradient(W * ox, H * oy, 0, W * ox, H * oy, Math.max(W, H) * 0.55);
+    rg.addColorStop(0, rgba(oc, 0.28));
+    rg.addColorStop(1, rgba(oc, 0));
+    ctx.fillStyle = rg;
+    ctx.fillRect(0, 0, W, H);
+  }
+  const avail = Math.min(W, H) * (opts.fill || 0.86);
+  const cell = Math.floor(avail / (GRID + 0.4));
+  const B = cell * GRID;
+  const pad = Math.max(4, Math.round(cell * 0.2));
+  const x0 = Math.round((W - B - pad * 2) / 2);
+  const y0 = Math.round((H - B - pad * 2) / 2);
+  drawBoard(ctx, x0, y0, B, cell, pad, theme, board);
+  const fn = STYLE_FN[theme.style] || drawGem;
+  const hide = opts.hideRow ?? -1;
+  for (let y = 0; y < GRID; y++) {
+    if (y === hide) continue;
+    for (let x = 0; x < GRID; x++) {
+      const ch = SCENE[y][x];
+      if (ch === '.') continue;
+      fn(ctx, x0 + pad + x * cell, y0 + pad + y * cell, cell, theme.colors[(+ch - 1) % theme.colors.length]);
+    }
+  }
+  return { x0: x0 + pad, y0: y0 + pad, cell, row: 4, rowColors: [...SCENE[4]].map((c) => +c) };
 }

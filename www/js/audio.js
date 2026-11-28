@@ -10,10 +10,14 @@ function pentaNote(base, step) {
 }
 
 // ─── Səs paketləri: alət, gamma, yerləşdirmə səsi və fon musiqisi ───
+// sfxGain / musicGain: paketlər arası həcm balansı (OfflineAudioContext ilə ölçülüb,
+// hədəf — Prizma paketinin səviyyəsi)
 // inst: bell | glass | marimba | chip | koto | saw
 // place: thud | tink | wood | blip | taiko | kick
 const PACKS = {
   prism: {
+    sfxGain: 1,
+    musicGain: 1,
     inst: 'bell',
     scale: [0, 2, 4, 7, 9],
     base: 72,
@@ -34,6 +38,8 @@ const PACKS = {
   },
   // Kristal: şüşə zəngləri, uzun əks-səda, səmavi ambient
   crystal: {
+    sfxGain: 1,
+    musicGain: 1,
     inst: 'glass',
     scale: [0, 2, 4, 7, 11],
     base: 79,
@@ -54,6 +60,8 @@ const PACKS = {
   },
   // Tropik marimba: taxta çəkiclər, şən ritm, şeyker
   marimba: {
+    sfxGain: 1,
+    musicGain: 3,
     inst: 'marimba',
     scale: [0, 2, 4, 7, 9],
     base: 67,
@@ -75,8 +83,56 @@ const PACKS = {
       prob: [0.5, 0.25],
     },
   },
+  // Musiqi qutusu: metal dilçiklər, vals ritmi (3/4)
+  musicbox: {
+    sfxGain: 1,
+    musicGain: 5,
+    inst: 'box',
+    scale: [0, 2, 4, 5, 7, 9, 11],
+    base: 79,
+    place: 'tick',
+    music: {
+      bpm: 92,
+      bar: 12,
+      chords: [
+        { root: 48, pad: [60, 64, 67] },
+        { root: 43, pad: [59, 62, 67] },
+        { root: 45, pad: [57, 60, 64] },
+        { root: 41, pad: [57, 60, 65] },
+      ],
+      melody: [72, 74, 76, 79, 81, 83, 84, 88],
+      lead: 'box',
+      pad: null,
+      waltz: true,
+      prob: [0.6, 0.3],
+    },
+  },
+  // Kosmos: FM sintez zəngləri, dərin kosmik fon
+  cosmic: {
+    sfxGain: 1.15,
+    musicGain: 1,
+    inst: 'fm',
+    scale: [0, 2, 7, 9, 14],
+    base: 74,
+    place: 'warp',
+    music: {
+      bpm: 66,
+      chords: [
+        { root: 38, pad: [50, 57, 62, 64] },
+        { root: 41, pad: [53, 60, 65, 67] },
+        { root: 36, pad: [48, 55, 60, 62] },
+        { root: 43, pad: [55, 62, 67, 69] },
+      ],
+      melody: [74, 76, 79, 81, 86, 88, 91, 93],
+      lead: 'fm',
+      pad: 'sine',
+      prob: [0.4, 0.18],
+    },
+  },
   // Arkada: 8-bit kvadrat dalğalar, arpecio, çip baraban
   arcade: {
+    sfxGain: 2.0,
+    musicGain: 3.6,
     inst: 'chip',
     scale: [0, 4, 7, 12, 16],
     base: 72,
@@ -100,6 +156,8 @@ const PACKS = {
   },
   // Zen: koto simləri, taiko, sakit nəfəs kimi fon
   zen: {
+    sfxGain: 1.9,
+    musicGain: 1.1,
     inst: 'koto',
     scale: [0, 2, 3, 7, 8],
     base: 69,
@@ -120,6 +178,8 @@ const PACKS = {
   },
   // Retro sintez: 80-ci illər, mişar dalğası, filtr, nəbz
   synth: {
+    sfxGain: 1.9,
+    musicGain: 3.2,
     inst: 'saw',
     scale: [0, 3, 5, 7, 10],
     base: 69,
@@ -156,12 +216,20 @@ class AudioEngine {
     this.pack = PACKS.prism;
   }
 
+  get _sfxLevel() {
+    return 0.85 * (this.pack.sfxGain || 1);
+  }
+  get _musicLevel() {
+    return 0.16 * this.musicVolume * 2 * (this.pack.musicGain || 1);
+  }
+
   // Səs paketini dəyiş: oyun səsləri dərhal, fon musiqisi növbəti xanədən yeni üslubda
   setPack(id) {
     const next = PACKS[id] ? id : 'prism';
     if (next === this.packId) return;
     this.packId = next;
     this.pack = PACKS[next];
+    if (this.ctx && this.sfx) this.sfx.gain.setTargetAtTime(this.sfxOn ? this._sfxLevel : 0, this.ctx.currentTime, 0.02);
     if (this._music && this.ctx) {
       clearInterval(this._music);
       this._music = null;
@@ -169,29 +237,27 @@ class AudioEngine {
     }
   }
 
-  // Paketin qısa nümunəsi (seçim ekranında "Dinlə")
+  // Paketin qısa nümunəsi (seçim ekranında "Dinlə"): paket 2 saniyəlik keçir, sonra geri qayıdır
   preview(id) {
     if (!this.ctx) this.unlock();
     if (!this.ctx || !this.sfxOn) return;
-    const prev = this.pack;
-    this.pack = PACKS[id] || PACKS.prism;
-    try {
-      this.place(4);
-      setTimeout(() => {
-        const p = this.pack;
-        this.pack = PACKS[id] || PACKS.prism;
-        this.clear(2, 2);
-        this.pack = p;
-      }, 260);
-      setTimeout(() => {
-        const p = this.pack;
-        this.pack = PACKS[id] || PACKS.prism;
-        this.combo(4);
-        this.pack = p;
-      }, 900);
-    } finally {
-      this.pack = prev;
-    }
+    const P = PACKS[id] || PACKS.prism;
+    const home = this._homePack || this.packId;
+    this._homePack = home;
+    clearTimeout(this._prevT);
+    const use = () => {
+      this.pack = P;
+      this.sfx.gain.setTargetAtTime(this._sfxLevel, this.ctx.currentTime, 0.01);
+    };
+    use();
+    this.place(4);
+    setTimeout(() => (use(), this.clear(2, 2)), 260);
+    setTimeout(() => (use(), this.combo(4)), 900);
+    this._prevT = setTimeout(() => {
+      this._homePack = null;
+      this.pack = PACKS[this.packId];
+      this.sfx.gain.setTargetAtTime(this.sfxOn ? this._sfxLevel : 0, this.ctx.currentTime, 0.05);
+    }, 2400);
   }
 
   // İlk toxunuşda çağırılmalıdır (brauzer siyasəti)
@@ -224,7 +290,7 @@ class AudioEngine {
     comp.connect(ctx.destination);
 
     this.sfx = ctx.createGain();
-    this.sfx.gain.value = this.sfxOn ? 0.85 : 0;
+    this.sfx.gain.value = this.sfxOn ? this._sfxLevel : 0;
     this.sfx.connect(this.master);
 
     this.musicBus = ctx.createGain();
@@ -284,7 +350,7 @@ class AudioEngine {
   setSfx(on) {
     this.sfxOn = on;
     if (this.ctx) {
-      this.sfx.gain.setTargetAtTime(on ? 0.85 : 0, this.ctx.currentTime, 0.02);
+      this.sfx.gain.setTargetAtTime(on ? this._sfxLevel : 0, this.ctx.currentTime, 0.02);
       this.sfxVerb.gain.setTargetAtTime(on ? 1 : 0, this.ctx.currentTime, 0.02);
     }
   }
@@ -427,12 +493,52 @@ class AudioEngine {
         this._voice({ type: 'sawtooth', freq: f, t, dur: dur * 0.7, attack: 0.004, gain: gain * 0.45, verb, filter: { freq: 3200, freqEnd: 700, q: 3 }, detune: -8, dest });
         this._voice({ type: 'sawtooth', freq: f, t, dur: dur * 0.7, attack: 0.004, gain: gain * 0.35, verb, filter: { freq: 3200, freqEnd: 700, q: 3 }, detune: 8, dest });
         break;
+      case 'box':
+        // musiqi qutusu dilçiyi: təmiz ton + yüksək metal obertonlar, uzun sönmə
+        this._voice({ freq: f, t, dur: dur * 1.4, attack: 0.002, gain: gain * 0.9, verb: verb + 0.2, dest });
+        this._voice({ freq: f * 3.98, t, dur: dur * 0.35, attack: 0.001, gain: gain * 0.22, verb, dest });
+        this._voice({ freq: f * 7.2, t, dur: dur * 0.12, attack: 0.001, gain: gain * 0.08, dest });
+        break;
+      case 'fm':
+        this._fm(f, t, dur, gain, verb, dest);
+        break;
       case 'pluck':
         this._pluck(f, this.ctx.currentTime + t);
         break;
       default:
         this._bell(midi, t, gain, dur, verb);
     }
+  }
+
+  // FM sintez: modulyator daşıyıcının tezliyini titrədir — kosmik "metal" zəng səsi
+  _fm(f, t, dur, gain, verb, dest) {
+    const ctx = this.ctx;
+    const t0 = ctx.currentTime + t;
+    const car = ctx.createOscillator();
+    const mod = ctx.createOscillator();
+    const mg = ctx.createGain();
+    car.frequency.value = f;
+    mod.frequency.value = f * 1.4;
+    mg.gain.setValueAtTime(f * 2.2, t0);
+    mg.gain.exponentialRampToValueAtTime(f * 0.05, t0 + dur);
+    mod.connect(mg);
+    mg.connect(car.frequency);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(gain * 0.8, t0 + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur * 1.2);
+    car.connect(g);
+    g.connect(dest || this.sfx);
+    if (verb > 0) {
+      const v = ctx.createGain();
+      v.gain.value = verb + 0.2;
+      g.connect(v);
+      v.connect(dest === this.musicBus ? this.reverb : this.sfxVerb);
+    }
+    car.start(t0);
+    mod.start(t0);
+    car.stop(t0 + dur * 1.2 + 0.05);
+    mod.stop(t0 + dur * 1.2 + 0.05);
   }
 
   // Paketin gammasında n-ci pillə
@@ -490,17 +596,26 @@ class AudioEngine {
         this._noise({ type: 'bandpass', freq: 1800, q: 3, dur: 0.03, gain: 0.16 });
         break;
       case 'blip':
-        this._tone({ type: 'square', freq: 240 * v, freqEnd: 90, dur: 0.09, gain: 0.12 });
-        this._noise({ type: 'highpass', freq: 5000, dur: 0.025, gain: 0.06 });
+        this._tone({ type: 'square', freq: 240 * v, freqEnd: 90, dur: 0.09, gain: 0.17 });
+        this._noise({ type: 'highpass', freq: 5000, dur: 0.025, gain: 0.085 });
         break;
       case 'taiko':
-        this._tone({ type: 'sine', freq: 110 * v, freqEnd: 52, dur: 0.28, gain: 0.5 });
-        this._noise({ type: 'lowpass', freq: 600, freqEnd: 200, dur: 0.12, gain: 0.18 });
+        this._tone({ type: 'sine', freq: 110 * v, freqEnd: 52, dur: 0.28, gain: 0.16 });
+        this._noise({ type: 'lowpass', freq: 600, freqEnd: 200, dur: 0.12, gain: 0.06 });
+        break;
+      case 'tick':
+        this._tone({ type: 'sine', freq: low * 1.4 * v, freqEnd: low, dur: 0.08, gain: 0.34 });
+        this._tone({ type: 'sine', freq: 3200 * v, dur: 0.05, gain: 0.065 });
+        this._noise({ type: 'bandpass', freq: 4200, q: 4, dur: 0.02, gain: 0.1 });
+        break;
+      case 'warp':
+        this._tone({ type: 'sine', freq: 180 * v, freqEnd: 60, dur: 0.16, gain: 0.4 });
+        this._tone({ type: 'sine', freq: 900 * v, freqEnd: 1800, dur: 0.08, gain: 0.04, verb: 0.3 });
         break;
       case 'kick':
-        this._tone({ type: 'sine', freq: 160 * v, freqEnd: 45, dur: 0.18, gain: 0.5 });
-        this._tone({ type: 'sawtooth', freq: 420 * v, freqEnd: 200, dur: 0.05, gain: 0.04 });
-        this._noise({ type: 'highpass', freq: 7000, dur: 0.03, gain: 0.05 });
+        this._tone({ type: 'sine', freq: 160 * v, freqEnd: 45, dur: 0.18, gain: 0.18 });
+        this._tone({ type: 'sawtooth', freq: 420 * v, freqEnd: 200, dur: 0.05, gain: 0.015 });
+        this._noise({ type: 'highpass', freq: 7000, dur: 0.03, gain: 0.02 });
         break;
       default:
         this._tone({ type: 'triangle', freq: low * v, freqEnd: low * 0.5 * v, dur: 0.13, gain: 0.42 });
@@ -603,14 +718,15 @@ class AudioEngine {
   // ─── Fon musiqisi (generativ; üslubu səs paketindən gəlir) ───
   _startMusic() {
     if (!this.ctx || this._music) {
-      if (this._music && this.ctx) this.musicBus.gain.setTargetAtTime(0.16 * this.musicVolume * 2, this.ctx.currentTime, 0.8);
+      if (this._music && this.ctx) this.musicBus.gain.setTargetAtTime(this._musicLevel, this.ctx.currentTime, 0.8);
       return;
     }
     const ctx = this.ctx;
     this.musicBus.gain.cancelScheduledValues(ctx.currentTime);
-    this.musicBus.gain.setTargetAtTime(0.16 * this.musicVolume * 2, ctx.currentTime, 1.2);
+    this.musicBus.gain.setTargetAtTime(this._musicLevel, ctx.currentTime, 1.2);
     const M = this.pack.music;
     const eighth = 60 / M.bpm / 2;
+    const BAR = M.bar || 16;
     const melody = M.melody;
     const state = { next: ctx.currentTime + 0.1, step: 0, mel: 3, rest: 0 };
     const mus = this.musicBus;
@@ -621,14 +737,20 @@ class AudioEngine {
       while (state.next < ctx.currentTime + 0.5) {
         const t = state.next;
         const rel = t - ctx.currentTime;
-        const bar = Math.floor(state.step / 16) % M.chords.length;
-        const inBar = state.step % 16;
+        const bar = Math.floor(state.step / BAR) % M.chords.length;
+        const inBar = state.step % BAR;
         const ch = M.chords[bar];
         if (inBar === 0) {
-          if (M.pad) ch.pad.forEach((m, i) => this._pad(mtof(m), t + i * 0.04, eighth * 16, M.pad === 'sawtooth' ? 0.022 : 0.05, M.pad));
-          if (!M.bass) this._pad(mtof(ch.root), t, eighth * 16, 0.09, 'sine');
+          if (M.pad) ch.pad.forEach((m, i) => this._pad(mtof(m), t + i * 0.04, eighth * BAR, M.pad === 'sawtooth' ? 0.022 : 0.05, M.pad));
+          if (!M.bass && !M.waltz) this._pad(mtof(ch.root), t, eighth * BAR, 0.09, 'sine');
         }
-        if (inBar === 8 && !M.bass) this._pad(mtof(ch.root + 12), t, eighth * 8, 0.04, 'sine');
+        if (inBar === 8 && !M.bass && !M.waltz) this._pad(mtof(ch.root + 12), t, eighth * 8, 0.04, 'sine');
+        // vals: "um-pa-pa" (bas + iki akkord)
+        if (M.waltz && inBar % 4 === 0) {
+          const beat = inBar / 4;
+          if (beat === 0) this._note(ch.root + 12, rel, 0.05, 0.9, 0.3, M.lead, mus);
+          else ch.pad.forEach((m) => this._note(m, rel, 0.018, 0.5, 0.3, M.lead, mus));
+        }
         // bas xətti (ritmik paketlər)
         if (M.bass && inBar % 4 === 0) {
           const bm = ch.root + (inBar % 8 === 4 ? 12 : 0);

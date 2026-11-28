@@ -23,6 +23,33 @@ audio.setSfx(S.sfx);
 audio.musicOn = S.music;
 haptics.setEnabled(S.vibration);
 
+// ─── Temanın canlı atmosferi (fonda yüngül CSS animasiyaları) ───
+// Yalnız transform/opacity animasiya olunur (GPU) — kadr başına yenidən çəkilmə yoxdur.
+const AMB_COUNT = { snow: 26, petals: 16, embers: 22, fireflies: 16, bubbles: 14, pixels: 16, stars: 10, galaxy: 18, gold: 18, sugar: 16, aurora: 0, grid: 0 };
+let appliedAmb = null;
+function applyAmbience(kind) {
+  const el = $('#amb');
+  if (!el || appliedAmb === kind) return;
+  appliedAmb = kind;
+  el.dataset.amb = kind || '';
+  const n = AMB_COUNT[kind] || 0;
+  let html = '';
+  for (let i = 0; i < n; i++) {
+    const x = (Math.random() * 100).toFixed(1);
+    const dx = ((Math.random() - 0.5) * 30).toFixed(1);
+    const s = (0.6 + Math.random() * 0.9).toFixed(2);
+    const d = (8 + Math.random() * 10).toFixed(1);
+    const dl = (-Math.random() * 18).toFixed(1);
+    const y = (Math.random() * 100).toFixed(1);
+    const c = 1 + (i % 6);
+    html += `<i style="--x:${x}vw;--dx:${dx}vw;--s:${s};--d:${d}s;--dl:${dl}s;--y:${y}vh" class="c${c}"></i>`;
+  }
+  if (kind === 'aurora') html = '<b class="au1"></b><b class="au2"></b><b class="au3"></b>';
+  if (kind === 'grid') html = '<b class="grid"><span></span></b><b class="sun"></b>';
+  if (kind === 'galaxy' || kind === 'stars') html += '<b class="shoot s1"></b><b class="shoot s2"></b>';
+  el.innerHTML = html;
+}
+
 let appliedTheme = null;
 function applyTheme(id, force = false) {
   const th = THEME_BY_ID[id] || THEME_BY_ID.prism;
@@ -40,6 +67,7 @@ function applyTheme(id, force = false) {
   document.documentElement.dataset.light = th.dark ? '0' : '1';
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.content = th.bg[1];
+  applyAmbience(th.amb);
   game.setTheme(th);
 }
 
@@ -51,9 +79,16 @@ function applyMotion(v) {
 applyTheme(progress.theme);
 applyMotion(S.reducedMotion);
 audio.setPack(progress.sound);
+game.effect = progress.effect;
+game.renderer.setBoardSkin(progress.board);
 progress.on((type) => {
   if (type === 'theme') applyTheme(progress.theme);
   if (type === 'sound') audio.setPack(progress.sound);
+  if (type === 'effect') game.effect = progress.effect;
+  if (type === 'board') {
+    game.renderer.setBoardSkin(progress.board);
+    game.kick();
+  }
   // Profil/hesab dəyişəndə (və ya başqa cihazdan məlumat gələndə) ana menyunun yalnız dəyişən hissələri yenilənir
   if ((type === 'profile' || type === 'account' || type === 'cloud' || type === 'coins') && ui.screen === 'home') ui._updateHome();
   if (type === 'cloud') {
@@ -174,6 +209,8 @@ const handlers = {
     progress.reset();
     applyTheme(progress.theme);
     audio.setPack(progress.sound);
+    game.effect = progress.effect;
+    game.renderer.setBoardSkin(progress.board);
     ui.updateCoins();
     ui.updateBoosters();
     ui.showScreen('home');

@@ -46,8 +46,8 @@ Firestore sənədi `users/{uid}`:
 | Uğurlar: açılanlar / mükafatı alınanlar | `au` / `ac` | birləşmə (union) | açılan uğur göstərici azalsa da qalır; alınan başqa cihazda təkrar alınmır |
 | Son oyunlar (qrafik üçün) | `rg = [{t, s, l, d, m}]` (ən çox 30) | başlama vaxtına (`t`) görə birləşmə, eyni oyunda böyük xal qalır, ən son 30 | obyektlər siyahısı — Firestore iç-içə massiv qəbul etmir |
 | Açılmış temalar | `th` | birləşmə (union) | açılan heç vaxt itmir |
-| Açılmış səs paketləri | `sp` | birləşmə (union) | açılan heç vaxt itmir; naməlum id sayılmır |
-| Seçilmiş tema, səs paketi, ad, avatar | `lw.<key> = [dəyər, vaxt]` (`theme`, `sound`, `name`, `avatar`) | **son yazan qalib** (vaxt möhürü; bərabərlikdə dəyərin sətir müqayisəsi) | istifadəçi seçimi |
+| Açılmış səs paketləri, lövhə görünüşləri, effektlər | `sp`, `bs`, `ef` | birləşmə (union) | açılan heç vaxt itmir; naməlum id sayılmır |
+| Seçilmiş tema, səs paketi, lövhə, effekt, ad, avatar | `lw.<key> = [dəyər, vaxt]` (`theme`, `sound`, `board`, `effect`, `name`, `avatar`) | **son yazan qalib** (vaxt möhürü; bərabərlikdə dəyərin sətir müqayisəsi) | istifadəçi seçimi |
 | Gündəlik hədiyyə | `dl = { last, streak }` | ən son `last` tarixi qalib; bərabərlikdə böyük `streak` | bir gündə iki dəfə alınmır |
 | Gündəlik tapşırıqlar | `ms = { day, g, list, p, cl }` | ən son gün; kanonik siyahı ən tez yaradılandan (`g`); irəliləyiş: cəm (`score`, `combo` — maksimum); "alındı" — hər hansı cihazda alınıbsa | |
 | Həftəlik tapşırıqlar | `wk = { day, g, list, p, cl, ch }` (`day` — həftənin bazar ertəsi, yerli vaxt) | gündəlik tapşırıqlarla eyni qaydalar; sandıq (`ch`) — hər hansı cihazda açılıbsa açılıb | alınan həftəlik tapşırıqlar `st.weekly` sayğacında (uğur üçün) |

@@ -97,6 +97,7 @@ export const REVIVE_PRICE = 150;
 export const THEMES = [
   {
     id: 'prism',
+    amb: 'stars',
     price: 0,
     style: 'gem',
     dark: true,
@@ -108,6 +109,7 @@ export const THEMES = [
   },
   {
     id: 'bead',
+    amb: 'bubbles',
     price: 400,
     style: 'bead',
     dark: true,
@@ -119,6 +121,7 @@ export const THEMES = [
   },
   {
     id: 'neon',
+    amb: 'grid',
     price: 800,
     style: 'neon',
     dark: true,
@@ -130,6 +133,7 @@ export const THEMES = [
   },
   {
     id: 'candy',
+    amb: 'sugar',
     price: 1200,
     style: 'candy',
     dark: false,
@@ -141,6 +145,7 @@ export const THEMES = [
   },
   {
     id: 'ocean',
+    amb: 'bubbles',
     price: 1600,
     style: 'gem',
     dark: true,
@@ -152,6 +157,7 @@ export const THEMES = [
   },
   {
     id: 'sunset',
+    amb: 'fireflies',
     price: 2200,
     style: 'bead',
     dark: true,
@@ -163,6 +169,7 @@ export const THEMES = [
   },
   {
     id: 'royal',
+    amb: 'gold',
     price: 3500,
     style: 'gem',
     dark: true,
@@ -175,6 +182,7 @@ export const THEMES = [
   // ─── Mərhələ 4: yeni temalar (şüşə və piksel üslubları ilə) ───
   {
     id: 'forest',
+    amb: 'fireflies',
     price: 2400,
     style: 'gem',
     dark: true,
@@ -186,6 +194,7 @@ export const THEMES = [
   },
   {
     id: 'aurora',
+    amb: 'aurora',
     price: 2800,
     style: 'glass',
     dark: true,
@@ -197,6 +206,7 @@ export const THEMES = [
   },
   {
     id: 'arcade',
+    amb: 'pixels',
     price: 3000,
     style: 'pixel',
     dark: true,
@@ -208,6 +218,7 @@ export const THEMES = [
   },
   {
     id: 'lava',
+    amb: 'embers',
     price: 3200,
     style: 'gem',
     dark: true,
@@ -219,6 +230,7 @@ export const THEMES = [
   },
   {
     id: 'sakura',
+    amb: 'petals',
     price: 3400,
     style: 'candy',
     dark: false,
@@ -230,6 +242,7 @@ export const THEMES = [
   },
   {
     id: 'frost',
+    amb: 'snow',
     price: 3800,
     style: 'glass',
     dark: true,
@@ -241,6 +254,7 @@ export const THEMES = [
   },
   {
     id: 'galaxy',
+    amb: 'galaxy',
     price: 4500,
     style: 'neon',
     dark: true,
@@ -257,12 +271,43 @@ export const THEME_BY_ID = Object.fromEntries(THEMES.map((t) => [t.id, t]));
 export const SOUND_PACKS = [
   { id: 'prism', price: 0 },
   { id: 'crystal', price: 600 },
+  { id: 'musicbox', price: 800 },
   { id: 'marimba', price: 900 },
   { id: 'arcade', price: 1200 },
   { id: 'zen', price: 1500 },
+  { id: 'cosmic', price: 1800 },
   { id: 'synth', price: 2000 },
 ];
 export const SOUND_BY_ID = Object.fromEntries(SOUND_PACKS.map((p) => [p.id, p]));
+
+// ─── Lövhə görünüşləri (Mərhələ 4) — renderer.js: BOARD_SKINS ───
+// "theme" — temanın öz lövhəsi (pulsuz); qalanları istənilən tema ilə birləşir
+export const BOARDS = [
+  { id: 'theme', price: 0 },
+  { id: 'glass', price: 700 },
+  { id: 'wood', price: 900 },
+  { id: 'neon', price: 1100 },
+  { id: 'marble', price: 1300 },
+  { id: 'ice', price: 1500 },
+  { id: 'metal', price: 1700 },
+  { id: 'space', price: 2000 },
+  { id: 'gold', price: 2600 },
+];
+export const BOARD_BY_ID = Object.fromEntries(BOARDS.map((b) => [b.id, b]));
+
+// ─── Xətt təmizləmə effektləri (hissəciklər) — effects.js ───
+export const EFFECTS = [
+  { id: 'classic', price: 0 },
+  { id: 'confetti', price: 600 },
+  { id: 'bubbles', price: 800 },
+  { id: 'petals', price: 900 },
+  { id: 'pixels', price: 1000 },
+  { id: 'hearts', price: 1200 },
+  { id: 'flames', price: 1500 },
+  { id: 'stardust', price: 1800 },
+  { id: 'fireworks', price: 2400 },
+];
+export const EFFECT_BY_ID = Object.fromEntries(EFFECTS.map((e) => [e.id, e]));
 
 // ─── Səviyyə sistemi ───
 export function xpForLevel(level) {
@@ -324,7 +369,8 @@ export const ACHIEVEMENT_GROUPS = [
   { id: 'streak', metric: 'loginStreak', icon: 'streak', color: '#ff4f8b', tiers: [[3, 40, 100], [7, 120, 300], [30, 500, 1200]] },
   { id: 'level', metric: 'level', icon: 'level', color: '#f5b400', tiers: [[5, 50, 0], [10, 120, 0], [25, 300, 0], [50, 800, 0]] },
   { id: 'themes', metric: 'themes', icon: 'themes', color: '#c062ff', tiers: [[2, 40, 100], [4, 120, 300], [7, 400, 1000], [12, 800, 2000]] },
-  { id: 'sounds', metric: 'sounds', icon: 'sounds', color: '#e64fd8', tiers: [[2, 50, 120], [4, 150, 400], [6, 400, 1000]] },
+  { id: 'sounds', metric: 'sounds', icon: 'sounds', color: '#e64fd8', tiers: [[2, 50, 120], [4, 150, 400], [6, 400, 1000], [8, 800, 2000]] },
+  { id: 'decor', metric: 'decor', icon: 'decor', color: '#2ec4ff', tiers: [[1, 50, 120], [4, 150, 400], [8, 400, 1000], [14, 900, 2200]] },
   { id: 'weekly', metric: 'weekly', icon: 'weekly', color: '#ff8a1f', tiers: [[3, 60, 150], [15, 200, 500], [50, 600, 1500]] },
   { id: 'time', metric: 'hours', icon: 'time', color: '#14c4b4', tiers: [[1, 40, 100], [10, 150, 400], [50, 500, 1200]] },
   { id: 'social', metric: 'friends', icon: 'social', color: '#ff6f91', tiers: [[1, 50, 120], [5, 150, 350]] },

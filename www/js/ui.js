@@ -2,7 +2,8 @@
 import { ICON, ACH_ICON } from './icons.js';
 import { t, fmt, LANGS, getLang } from './i18n.js';
 import { progress } from './progress.js';
-import { THEMES, THEME_BY_ID, BOOSTERS, REVIVE_PRICE, DAILY_REWARDS, VERSION, SOUND_PACKS, SOUND_BY_ID, WEEKLY_CHEST } from './config.js';
+import { THEMES, THEME_BY_ID, BOOSTERS, REVIVE_PRICE, DAILY_REWARDS, VERSION, SOUND_PACKS, WEEKLY_CHEST, BOARDS, EFFECTS } from './config.js';
+import { drawPreview, drawEffectSnapshot, EffectDemo } from './preview.js';
 import { audio } from './audio.js';
 import { haptics } from './haptics.js';
 import { drawThemePreview } from './renderer.js';
@@ -14,9 +15,11 @@ import { achievements } from './services/achievements.js';
 
 const DAILY_BONUS_SHOWN = 60;
 // Səs paketlərinin rəngi (kartdakı ikon)
-const PACK_COLORS = { prism: '#b77bff', crystal: '#3fd0ff', marimba: '#ff9a2b', arcade: '#f5c400', zen: '#ff5f6d', synth: '#ff3df2' };
+// Lövhə ikonu (şəbəkə)
+const BOARD_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="3.5"/><path d="M9.2 3.5v17M14.8 3.5v17M3.5 9.2h17M3.5 14.8h17"/></svg>';
+const PACK_COLORS = { prism: '#b77bff', crystal: '#3fd0ff', musicbox: '#ff7eb6', marimba: '#ff9a2b', arcade: '#f5c400', zen: '#ff5f6d', cosmic: '#5b6bff', synth: '#ff3df2' };
 const LEAF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20c0-8.5 5.3-14.6 15-16 0 10.4-6.1 15.6-14 15.6z" fill="currentColor"/><path d="M5.5 19.5l8-8" stroke="#000" stroke-opacity=".3" stroke-width="1.8" stroke-linecap="round"/></svg>';
-const PACK_ICON = () => ({ prism: ACH_ICON.perfect, crystal: ACH_ICON.sounds, marimba: ICON.music, arcade: ACH_ICON.games, zen: LEAF, synth: ICON.motion });
+const PACK_ICON = () => ({ prism: ACH_ICON.perfect, crystal: ACH_ICON.sounds, musicbox: ICON.gift, marimba: ICON.music, arcade: ACH_ICON.games, zen: LEAF, cosmic: ICON.star, synth: ICON.motion });
 
 // Növbəti gündəlik çağırışa (UTC gecə yarısı) qalan vaxt: "5:07"
 export function timeToUtcMidnight(now = Date.now()) {
@@ -582,7 +585,7 @@ export class UI {
       buttons: [
         { label: t('resume'), cls: 'primary big', icon: 'play' },
         // Qrafika: oyunun görünüşünü (temanı) fasilədən dəyişmək
-        { label: t('graphics'), cls: 'secondary', icon: 'themes', onClick: () => (this.openThemes('looks'), false) },
+        { label: t('graphics'), cls: 'secondary', icon: 'themes', onClick: () => (this.openThemes('theme'), false) },
         // Gündəlik çağırışda yenidən başlamaq yoxdur (gündə 1 cəhd)
         ...(g.isDaily
           ? []
@@ -859,73 +862,111 @@ export class UI {
     return `${h}:${String(mm).padStart(2, '0')}`;
   }
 
-  // ─── Temalar və səs paketləri (iki bölmə) ───
-  // Seçim/alış zamanı bütün kartlar yenidən qurulmur: yalnız vəziyyət yazıları və siniflər
-  // yerində dəyişir — önizləmələr bir dəfə çəkilir, ekran titrəmir.
-  openThemes(tab = 'looks') {
+  // ─── Kolleksiya: temalar, lövhə görünüşləri, effektlər, səs paketləri ───
+  // Seçim/alış zamanı kartlar yenidən qurulmur: yalnız vəziyyət yazıları və siniflər yerində dəyişir.
+  // Alınmamış elementə toxunanda — böyük önizləmə (effektlər canlı oynayır) və "Al" düyməsi.
+  openThemes(tab = 'theme') {
+    if (tab === 'looks') tab = 'theme';
+    if (tab === 'sounds') tab = 'sound';
     const body = el(`<div class="store">
-      <div class="seg store-tabs">
-        <button data-tab="looks">${ICON.themes}<span>${t('looks')}</span></button>
-        <button data-tab="sounds">${ICON.music}<span>${t('sounds')}</span></button>
+      <div class="seg store-tabs st4">
+        <button data-tab="theme">${ICON.themes}<span>${t('themes')}</span></button>
+        <button data-tab="board">${BOARD_ICON}<span>${t('boardsTab')}</span></button>
+        <button data-tab="effect">${ACH_ICON.perfect}<span>${t('effectsTab')}</span></button>
+        <button data-tab="sound">${ICON.music}<span>${t('sounds')}</span></button>
       </div>
-      <div class="store-pane" data-pane="looks"><div class="themes"></div></div>
-      <div class="store-pane" data-pane="sounds"><div class="packs"></div></div>
+      <div class="store-pane" data-pane="theme"><div class="themes"></div></div>
+      <div class="store-pane" data-pane="board"><div class="themes boards"></div></div>
+      <div class="store-pane" data-pane="effect"><div class="themes effects"></div></div>
+      <div class="store-pane" data-pane="sound"><div class="packs"></div></div>
     </div>`);
-    const grid = $('.themes', body);
-    const packs = $('.packs', body);
     const NEW = new Set(['forest', 'aurora', 'arcade', 'lava', 'sakura', 'frost', 'galaxy']);
+    const demos = [];
+    const curTheme = () => THEME_BY_ID[progress.theme] || THEMES[0];
 
-    // ── Görünüş ──
-    grid.innerHTML = THEMES.map(
-      (th) => `<button class="theme-card" data-id="${th.id}">
-        <canvas></canvas>
-        <em class="tc-style">${t('st_' + th.style)}</em>
-        ${NEW.has(th.id) ? `<em class="tc-new">${t('newTag')}</em>` : ''}
-        <div class="tc-foot"><b>${t('t_' + th.id)}</b><span class="tc-state"></span></div>
-      </button>`
-    ).join('');
-    const patchThemes = () => {
-      grid.querySelectorAll('.theme-card').forEach((card) => {
-        const th = THEME_BY_ID[card.dataset.id];
-        const owned = progress.ownsTheme(th.id);
-        const sel = progress.theme === th.id;
+    // ── Kartlar (tema, lövhə, effekt) ──
+    const cardHTML = (kind, it) => {
+      const tag = kind === 'theme' ? `<em class="tc-style">${t('st_' + it.style)}</em>` : '';
+      const nw = kind === 'theme' ? NEW.has(it.id) : it.price > 0;
+      return `<button class="theme-card k-${kind}" data-kind="${kind}" data-id="${it.id}">
+        <canvas></canvas>${tag}
+        ${nw ? `<em class="tc-new">${t('newTag')}</em>` : ''}
+        ${kind === 'effect' ? `<i class="tc-play">${ICON.play}</i>` : ''}
+        <div class="tc-foot"><b>${this._itemName(kind, it.id)}</b><span class="tc-state"></span></div>
+      </button>`;
+    };
+    const grids = { theme: $('[data-pane="theme"] .themes', body), board: $('.boards', body), effect: $('.effects', body) };
+    grids.theme.innerHTML = THEMES.map((it) => cardHTML('theme', it)).join('');
+    grids.board.innerHTML = BOARDS.map((it) => cardHTML('board', it)).join('');
+    grids.effect.innerHTML = EFFECTS.map((it) => cardHTML('effect', it)).join('');
+
+    const stateHTML = (kind, id) => {
+      const owned = progress.owns(kind, id);
+      const sel = progress.selected(kind) === id;
+      return { owned, sel, html: sel ? ICON.check + t('selected') : owned ? t('select') : `${ICON.gem}${fmt(progress.priceOf(kind, id))}` };
+    };
+    const patch = () => {
+      body.querySelectorAll('.theme-card').forEach((card) => {
+        const { owned, sel, html } = stateHTML(card.dataset.kind, card.dataset.id);
         card.classList.toggle('sel', sel);
         card.classList.toggle('owned', owned);
         card.classList.toggle('locked', !owned);
         const st = $('.tc-state', card);
-        const html = sel ? ICON.check + t('selected') : owned ? t('select') : `${ICON.gem}${fmt(th.price)}`;
         if (st.innerHTML !== html) st.innerHTML = html;
         const nw = $('.tc-new', card);
         if (nw) nw.hidden = owned;
       });
+      patchPacks();
     };
-    grid.querySelectorAll('.theme-card').forEach((card) => {
-      const th = THEME_BY_ID[card.dataset.id];
+    // Önizləmələr: bölmə ilk dəfə açılanda çəkilir (gizli bölmədə ölçü yoxdur)
+    const drawn = new Set();
+    const drawPane = (kind, force = false) => {
+      if (kind === 'sound' || (drawn.has(kind) && !force)) return;
+      drawn.add(kind);
+      requestAnimationFrame(() =>
+        grids[kind].querySelectorAll('.theme-card').forEach((card) => {
+          const cv = $('canvas', card);
+          const id = card.dataset.id;
+          if (kind === 'theme') drawThemePreview(cv, THEME_BY_ID[id]);
+          else if (kind === 'board') drawPreview(cv, curTheme(), id);
+          else drawEffectSnapshot(cv, curTheme(), progress.board, id);
+        })
+      );
+    };
+    body.querySelectorAll('.theme-card').forEach((card) => {
+      const kind = card.dataset.kind;
+      const id = card.dataset.id;
+      const play = $('.tc-play', card);
+      if (play)
+        play.addEventListener('click', (e) => {
+          e.stopPropagation();
+          audio.unlock();
+          const d = new EffectDemo($('canvas', card), curTheme(), progress.board, id, { fill: 1.7 });
+          demos.push(d);
+          d.play();
+          audio.clear(2, 2);
+        });
       tap(card, () => {
-        if (!progress.ownsTheme(th.id)) {
-          if (progress.coins < th.price) {
-            this.toast(t('noCoins'));
-            this.shakeCoins();
-            return;
-          }
-          this.confirm(`${t('t_' + th.id)} — ${fmt(th.price)} ${t('coins')}?`, () => {
-            if (rewards.buyTheme(th.id)) {
-              audio.reward();
-              haptics.success();
-              this.toast(t('themeUnlocked'));
-              progress.setTheme(th.id);
-              patchThemes();
-            }
-          });
+        if (!progress.owns(kind, id)) {
+          this.openItemPreview(kind, id, patch);
           return;
         }
-        if (progress.theme !== th.id) progress.setTheme(th.id);
-        patchThemes();
+        if (progress.selected(kind) !== id) {
+          progress.select(kind, id);
+          haptics.medium();
+        }
+        if (kind === 'effect') {
+          const d = new EffectDemo($('canvas', card), curTheme(), progress.board, id, { fill: 1.7 });
+          demos.push(d);
+          d.play();
+          audio.clear(2, 2);
+        }
+        patch();
       });
     });
-    patchThemes();
 
     // ── Səslər ──
+    const packs = $('.packs', body);
     packs.innerHTML = SOUND_PACKS.map(
       (pk) => `<div class="pack" data-id="${pk.id}" style="--pc:${PACK_COLORS[pk.id] || '#b77bff'}">
         <span class="pack-ic">${PACK_ICON()[pk.id] || ICON.music}</span>
@@ -934,76 +975,134 @@ export class UI {
         <button class="pack-state"></button>
       </div>`
     ).join('');
-    const patchPacks = () => {
+    function patchPacks() {
       packs.querySelectorAll('.pack').forEach((row) => {
-        const id = row.dataset.id;
-        const owned = progress.ownsSound(id);
-        const sel = progress.sound === id;
+        const { owned, sel, html } = stateHTML('sound', row.dataset.id);
         row.classList.toggle('sel', sel);
         row.classList.toggle('locked', !owned);
         const b = $('.pack-state', row);
-        const html = sel ? `${ICON.check}<span>${t('selected')}</span>` : owned ? `<span>${t('select')}</span>` : `${ICON.gem}<span>${fmt(SOUND_BY_ID[id].price)}</span>`;
-        if (b.innerHTML !== html) b.innerHTML = html;
+        const h = `<span>${html}</span>`.replace('<span>' + ICON.check, ICON.check + '<span>');
+        if (b.innerHTML !== h) b.innerHTML = h;
       });
-    };
+    }
     packs.querySelectorAll('.pack').forEach((row) => {
       const id = row.dataset.id;
-      const pk = SOUND_BY_ID[id];
       $('.pack-play', row).addEventListener('click', (e) => {
         e.stopPropagation();
-        audio.unlock();
-        if (!progress.settings.sfx) {
-          this.toast(t('sfxOffHint'));
-          return;
-        }
-        audio.preview(id);
-        haptics.light();
-        row.classList.remove('playing');
-        void row.offsetWidth;
-        row.classList.add('playing');
+        this._previewSound(id, row);
       });
       tap($('.pack-state', row), () => {
-        if (!progress.ownsSound(id)) {
-          if (progress.coins < pk.price) {
-            this.toast(t('noCoins'));
-            this.shakeCoins();
-            return;
-          }
-          this.confirm(`${t('sp_' + id)} — ${fmt(pk.price)} ${t('coins')}?`, () => {
-            if (rewards.buySound(id)) {
-              haptics.success();
-              progress.setSound(id);
-              audio.reward();
-              this.toast(t('soundUnlocked'));
-              patchPacks();
-            }
-          });
+        if (!progress.owns('sound', id)) {
+          this.openItemPreview('sound', id, patch);
           return;
         }
-        if (progress.sound !== id) {
-          progress.setSound(id);
+        if (progress.selected('sound') !== id) {
+          progress.select('sound', id);
           audio.preview(id);
         }
-        patchPacks();
+        patch();
       });
     });
-    patchPacks();
 
     // ── Bölmələr ──
     const show = (name) => {
       body.querySelectorAll('.store-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === name));
       body.querySelectorAll('.store-pane').forEach((p) => (p.hidden = p.dataset.pane !== name));
+      drawPane(name);
     };
     body.querySelectorAll('.store-tabs button').forEach((b) => tap(b, () => show(b.dataset.tab)));
-    show(tab);
-    // Başqa cihazdan alış/seçim gələrsə — yerində yenilə
+    patch();
+    // Başqa cihazdan alış/seçim gələrsə və ya tema dəyişərsə — yerində yenilə
     const off = progress.on((type) => {
-      if (type === 'theme' || type === 'cloud' || type === 'coins') patchThemes();
-      if (type === 'sound' || type === 'cloud' || type === 'coins') patchPacks();
+      if (['theme', 'sound', 'board', 'effect', 'cloud', 'coins'].includes(type)) patch();
+      if (type === 'theme' || type === 'board') {
+        drawn.delete('board');
+        drawn.delete('effect');
+        const cur = body.querySelector('.store-tabs button.on');
+        if (cur) drawPane(cur.dataset.tab);
+      }
     });
-    this.modal({ title: t('themes'), titleId: 'themesTitle', body, cls: 'themes-modal', onClose: off });
-    // Önizləmələr bir dəfə, pəncərə yerləşəndən sonra çəkilir
-    requestAnimationFrame(() => grid.querySelectorAll('.theme-card').forEach((card) => drawThemePreview($('canvas', card), THEME_BY_ID[card.dataset.id])));
+    this.modal({
+      title: t('storeTitle'),
+      titleId: 'themesTitle',
+      body,
+      cls: 'themes-modal',
+      onClose: () => {
+        off();
+        demos.forEach((d) => d.stop());
+      },
+    });
+    requestAnimationFrame(() => show(tab));
+  }
+
+  _itemName(kind, id) {
+    return t({ theme: 't_', board: 'b_', effect: 'e_', sound: 'sp_' }[kind] + id);
+  }
+
+  _previewSound(id, row) {
+    audio.unlock();
+    if (!progress.settings.sfx) {
+      this.toast(t('sfxOffHint'));
+      return;
+    }
+    audio.preview(id);
+    haptics.light();
+    if (row) {
+      row.classList.remove('playing');
+      void row.offsetWidth;
+      row.classList.add('playing');
+    }
+  }
+
+  // Böyük önizləmə + alış
+  openItemPreview(kind, id, onDone) {
+    const price = progress.priceOf(kind, id);
+    const theme = kind === 'theme' ? THEME_BY_ID[id] : THEME_BY_ID[progress.theme] || THEMES[0];
+    const visual =
+      kind === 'sound'
+        ? `<div class="ipv-sound" style="--pc:${PACK_COLORS[id] || '#b77bff'}"><span class="pack-ic">${PACK_ICON()[id] || ICON.music}</span><i class="ipv-wave"></i></div>`
+        : `<canvas class="ipv-canvas"></canvas>`;
+    const desc = { theme: () => t('st_' + theme.style), board: () => t('bd_' + id), effect: () => t('ed_' + id), sound: () => t('spd_' + id) }[kind]();
+    const body = el(`<div class="ipv">
+      ${visual}
+      <p class="ipv-desc">${desc}</p>
+      <div class="ipv-have">${ICON.gem}<span>${t('youHave', { n: fmt(progress.coins) })}</span></div>
+    </div>`);
+    let demo = null;
+    const buttons = [
+      {
+        label: `${t('buy')} · ${fmt(price)}`,
+        cls: 'primary big',
+        icon: 'gem',
+        onClick: () => {
+          if (progress.coins < price) {
+            this.toast(t('noCoins'));
+            this.shakeCoins();
+            return false;
+          }
+          if (!rewards.buyCosmetic(kind, id)) return false;
+          progress.select(kind, id);
+          audio.reward();
+          haptics.success();
+          this.toast(t('unlockedItem', { name: this._itemName(kind, id) }), 'check');
+          if (kind === 'sound') audio.preview(id);
+          if (onDone) onDone();
+          return true;
+        },
+      },
+    ];
+    if (kind === 'sound') buttons.push({ label: t('listen'), cls: 'secondary', icon: 'play', onClick: () => (this._previewSound(id), false) });
+    if (kind === 'effect') buttons.push({ label: t('playAgainShort'), cls: 'secondary', icon: 'restart', onClick: () => (demo && demo.play(), false) });
+    buttons.push({ label: t('close'), cls: 'ghost' });
+    this.modal({ title: this._itemName(kind, id), body, cls: 'ipv-modal', buttons, onClose: () => demo && demo.stop() });
+    requestAnimationFrame(() => {
+      const cv = $('.ipv-canvas', body);
+      if (kind === 'sound') this._previewSound(id);
+      else if (kind === 'effect') {
+        demo = new EffectDemo(cv, theme, progress.board, id, { loop: true });
+        setTimeout(() => demo.alive && demo.play(), 250);
+      } else drawPreview(cv, theme, kind === 'board' ? id : progress.board);
+    });
   }
 
   // ─── Ayarlar ───

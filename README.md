@@ -76,16 +76,24 @@ Fiqurları taxtaya sürüşdür, sıraları və sütunları doldur — partlası
 - **Gündə yalnız 1 cəhd (hesab üzrə):** cəhd başlayan an qeyd olunur və buluda gedir — yenidən başlamaq,
   başqa cihazda ikinci dəfə oynamaq olmur; yarımçıq oyun davam etdirilir; sonra düymə nəticəni və növbəti
   çağırışa qalan vaxtı göstərir. Liderborda da gündə bir nəticə yazılır (Security Rules)
-- **Uğurlar** (Profil → Uğurlar): 14 qrup, 49 səviyyə (bürünc → gümüş → qızıl → almaz), təyinatlar
-  `config.js`-də (`ACHIEVEMENT_GROUPS`); hər qrupun öz rəngi və ikonu, medallar, "Hamısını al",
+- **Uğurlar** (Profil → Uğurlar): 15 qrup, 54 səviyyə (bürünc → gümüş → qızıl → almaz), təyinatlar
+  `config.js`-də (`ACHIEVEMENT_GROUPS`; Mərhələ 4 ilə 15 qrup, 54 səviyyə); hər qrupun öz rəngi və ikonu, medallar, "Hamısını al",
   yeni uğur açılanda yuxarıdan medal lövhəsi; kristal + XP mükafatı; cihazlar arasında sinxron
 
-### Yeni məzmun (Mərhələ 4)
+### Yeni məzmun (Mərhələ 4) — Kolleksiya: Temalar · Lövhə · Effekt · Səslər
 - **14 tema, 6 blok üslubu:** yeni — Meşə, Şimal işığı (şüşə), Arkada (piksel / 8-bit), Vulkan, Sakura,
   Buz (şüşə), Qalaktika (neon); kristalla açılır, hesaba sinxronlaşır
-- **6 səs paketi** (Temalar → Səslər): Prizma, Kristal, Tropik (marimba), Arkada 8-bit, Zen (koto + taiko),
-  Retro dalğa — hər paketin öz aləti, gamması, yerləşdirmə səsi və **fon musiqisi** var; hamısı Web Audio ilə
-  sintez olunur (fayl yoxdur); "Dinlə" ilə almadan əvvəl eşitmək olar
+- **Canlı atmosfer:** hər temanın fonunda öz animasiyası — qar, sakura ləçəkləri, közlər, atəşböcəkləri,
+  aurora lentləri, neon üfüq şəbəkəsi, piksellər, qabarcıqlar, qızıl toz, axan ulduzlar (yalnız GPU
+  transform/opacity; pəncərə açıqkən dayanır, "Az animasiya" rejimində söndürülür)
+- **9 lövhə görünüşü** (istənilən tema ilə birləşir): Tema, Şüşə, Taxta, Neon şəbəkə, Mərmər, Buz, Polad,
+  Kosmos, Kral qızılı — hamısı prosedural çəkilir (fayl yoxdur), bir dəfə keşlənir
+- **9 xətt təmizləmə effekti** (`effects.js`): Klassik, Konfeti, Qabarcıqlar, Ləçəklər, Piksellər, Ürəklər,
+  Alov, Ulduz tozu, Fişəng — 5 yeni hissəcik növü (ürək, alov, qabarcıq, ləçək, piksel)
+- **8 səs paketi**: Prizma, Kristal, Musiqi qutusu (vals), Tropik (marimba), Arkada 8-bit, Zen (koto + taiko),
+  Kosmos (FM sintez), Retro dalğa — hər paketin öz aləti, gamması, yerləşdirmə səsi və **fon musiqisi** var;
+  hamısı Web Audio ilə sintez olunur; paketlər arası həcm OfflineAudioContext ilə ölçülüb balanslaşdırılıb
+- **Almadan əvvəl önizləmə:** böyük səhnə (tema + lövhə + bloklar), effektlər canlı oynayır, səslər "Dinlə"
 - **Həftəlik tapşırıqlar** (Tapşırıqlar → Həftəlik): hər bazar ertəsi 5 yeni tapşırıq, böyük mükafatlar;
   hamısı alınanda **həftəlik sandıq** (500 kristal + gücləndiricilər); gündəlik tapşırıqlarla qarışmır
 - Fasilə menyusunda **Qrafika** — oyun zamanı görünüşü (temanı) dəyişmək
@@ -150,7 +158,9 @@ www/                    ← oyunun özü (veb-tətbiq)
   js/
     main.js             giriş nöqtəsi, həyat dövrü, Capacitor inteqrasiyası
     game.js             oyun nəzarətçisi: toxunuş, xal, seriya, effektlər, yaddaş
-    renderer.js         Canvas render mühərriki, blok üslubları, sprit keşi
+    renderer.js         Canvas render mühərriki, blok üslubları, lövhə görünüşləri, sprit keşi
+    effects.js          xətt təmizləmə effektlərinin hissəcik reseptləri
+    preview.js          kolleksiya önizləmələri (səhnə, effektin canlı nümayişi)
     particles.js        yüksək performanslı hissəcik sistemi
     board.js            taxta məntiqi (bit-maskalar)
     generator.js        ağıllı fiqur generatoru (həll yoxlaması ilə)

@@ -1,6 +1,14 @@
 // Profil modeli (v2): bu cihazın replikası + digər cihazların buluddan gələn replikaları.
 // Saf JS — yaddaş və DOM-dan asılı deyil (progress.js onu localStorage ilə əhatə edir).
-import { THEMES, MISSION_TEMPLATES, DAILY_REWARDS, SOUND_PACKS, WEEKLY_TEMPLATES, WEEKLY_COUNT, WEEKLY_CHEST } from './config.js';
+import { THEMES, MISSION_TEMPLATES, DAILY_REWARDS, SOUND_PACKS, WEEKLY_TEMPLATES, WEEKLY_COUNT, WEEKLY_CHEST, BOARDS, EFFECTS } from './config.js';
+
+// Kolleksiya növləri: sinxron sahəsi, seçim açarı (LWW), siyahı və pulsuz element
+export const COSMETICS = {
+  theme: { set: 'th', lw: 'theme', list: THEMES, def: 'prism' },
+  sound: { set: 'sp', lw: 'sound', list: SOUND_PACKS, def: 'prism' },
+  board: { set: 'bs', lw: 'board', list: BOARDS, def: 'theme' },
+  effect: { set: 'ef', lw: 'effect', list: EFFECTS, def: 'classic' },
+};
 import { mulberry32 } from './generator.js';
 import {
   BASE,
@@ -252,6 +260,28 @@ export class ProfileModel {
     const id = this.view().lw.theme[0];
     return this.ownsTheme(id) && THEMES.some((t) => t.id === id) ? id : 'prism';
   }
+  // ─── Kolleksiya (tema, səs, lövhə, effekt) — ümumi ───
+  owns(kind, id) {
+    const c = COSMETICS[kind];
+    return !!c && this.view()[c.set].has(id);
+  }
+  unlock(kind, id) {
+    const c = COSMETICS[kind];
+    if (!c || this.me[c.set].includes(id)) return;
+    this.me[c.set].push(id);
+    this.changed();
+  }
+  selected(kind) {
+    const c = COSMETICS[kind];
+    const id = this.view().lw[c.lw][0];
+    return this.owns(kind, id) && c.list.some((x) => x.id === id) ? id : c.def;
+  }
+  // Açılmış (naməlum id-lər sayılmır), pulsuz element daxil
+  ownedCount(kind) {
+    const c = COSMETICS[kind];
+    return [...this.view()[c.set]].filter((id) => c.list.some((x) => x.id === id)).length;
+  }
+
   // ─── Səs paketləri ───
   ownsSound(id) {
     return this.view().sp.has(id);

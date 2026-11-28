@@ -3774,3 +3774,340 @@ svg {
   background: linear-gradient(90deg, #ff8a1f, #ff5f8a);
   animation: pulse 1.4s infinite;
 }
+
+/* ───────── Temanın canlı atmosferi (#amb) ───────── */
+.amb {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.amb i,
+.amb b {
+  position: absolute;
+  display: block;
+  will-change: transform, opacity;
+}
+.reduced .amb {
+  display: none;
+}
+#app.modal-open .amb i,
+#app.modal-open .amb b,
+#app.modal-open .amb b span {
+  animation-play-state: paused;
+}
+/* Düşənlər: qar, ləçək */
+.amb[data-amb='snow'] i,
+.amb[data-amb='petals'] i {
+  left: var(--x);
+  top: -6vh;
+  animation: ambFall var(--d) linear var(--dl) infinite;
+}
+@keyframes ambFall {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg); opacity: 0; }
+  8% { opacity: 1; }
+  50% { transform: translate3d(calc(var(--dx) * 0.6), 55vh, 0) rotate(180deg); }
+  92% { opacity: 1; }
+  100% { transform: translate3d(var(--dx), 112vh, 0) rotate(360deg); opacity: 0; }
+}
+.amb[data-amb='snow'] i {
+  width: calc(7px * var(--s));
+  height: calc(7px * var(--s));
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff 0%, rgba(255, 255, 255, 0.85) 45%, rgba(255, 255, 255, 0) 70%);
+}
+.amb[data-amb='petals'] i {
+  width: calc(14px * var(--s));
+  height: calc(10px * var(--s));
+  border-radius: 80% 0 80% 0;
+  background: linear-gradient(135deg, #fff0f6, #ff9cc2 60%, #ff6fa5);
+  box-shadow: 0 1px 3px rgba(200, 60, 120, 0.3);
+}
+/* Qalxanlar: köz, qabarcıq, piksel, şəkər */
+.amb[data-amb='embers'] i,
+.amb[data-amb='bubbles'] i,
+.amb[data-amb='pixels'] i,
+.amb[data-amb='sugar'] i {
+  left: var(--x);
+  bottom: -6vh;
+  animation: ambRise var(--d) linear var(--dl) infinite;
+}
+@keyframes ambRise {
+  0% { transform: translate3d(0, 0, 0); opacity: 0; }
+  10% { opacity: 1; }
+  50% { transform: translate3d(calc(var(--dx) * 0.5), -55vh, 0); }
+  85% { opacity: 0.9; }
+  100% { transform: translate3d(var(--dx), -112vh, 0); opacity: 0; }
+}
+.amb[data-amb='embers'] i {
+  width: calc(6px * var(--s));
+  height: calc(6px * var(--s));
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff6c2 0%, #ffb020 40%, rgba(255, 80, 0, 0) 72%);
+  box-shadow: 0 0 10px 2px rgba(255, 120, 20, 0.55);
+  animation-duration: calc(var(--d) * 0.7);
+}
+.amb[data-amb='bubbles'] i {
+  width: calc(18px * var(--s));
+  height: calc(18px * var(--s));
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.45);
+  background: radial-gradient(circle at 32% 30%, rgba(255, 255, 255, 0.55) 0 12%, rgba(255, 255, 255, 0.05) 30%, rgba(120, 220, 255, 0.12) 100%);
+}
+.amb[data-amb='pixels'] i {
+  width: calc(8px * var(--s));
+  height: calc(8px * var(--s));
+  animation-timing-function: steps(28);
+  opacity: 0.8;
+}
+.amb[data-amb='pixels'] i.c1 { background: #ff2e88; box-shadow: 0 0 8px #ff2e88; }
+.amb[data-amb='pixels'] i.c2 { background: #2ef2ff; box-shadow: 0 0 8px #2ef2ff; }
+.amb[data-amb='pixels'] i.c3 { background: #ffe600; box-shadow: 0 0 8px #ffe600; }
+.amb[data-amb='pixels'] i.c4 { background: #33ff66; box-shadow: 0 0 8px #33ff66; }
+.amb[data-amb='pixels'] i.c5 { background: #cc33ff; box-shadow: 0 0 8px #cc33ff; }
+.amb[data-amb='pixels'] i.c6 { background: #ff8c1a; box-shadow: 0 0 8px #ff8c1a; }
+.amb[data-amb='sugar'] i {
+  width: calc(10px * var(--s));
+  height: calc(4px * var(--s));
+  border-radius: 3px;
+  opacity: 0.85;
+}
+.amb[data-amb='sugar'] i.c1 { background: #ff5f8f; }
+.amb[data-amb='sugar'] i.c2 { background: #ffd23f; }
+.amb[data-amb='sugar'] i.c3 { background: #4fd98b; }
+.amb[data-amb='sugar'] i.c4 { background: #45c8f0; }
+.amb[data-amb='sugar'] i.c5 { background: #c27bff; }
+.amb[data-amb='sugar'] i.c6 { background: #ffffff; }
+/* Gəzən işıqlar: atəşböcəkləri, qızıl toz */
+.amb[data-amb='fireflies'] i,
+.amb[data-amb='gold'] i {
+  left: var(--x);
+  top: var(--y);
+  width: calc(6px * var(--s));
+  height: calc(6px * var(--s));
+  border-radius: 50%;
+  animation: ambWander var(--d) ease-in-out var(--dl) infinite alternate;
+}
+.amb[data-amb='fireflies'] i {
+  background: radial-gradient(circle, #fbffd0 0%, #c8ff4d 45%, rgba(160, 255, 60, 0) 72%);
+  box-shadow: 0 0 12px 3px rgba(190, 255, 80, 0.5);
+}
+.amb[data-amb='gold'] i {
+  width: calc(4px * var(--s));
+  height: calc(4px * var(--s));
+  background: #fff3b0;
+  box-shadow: 0 0 8px 2px rgba(255, 200, 60, 0.7);
+}
+@keyframes ambWander {
+  0% { transform: translate3d(0, 0, 0); opacity: 0.1; }
+  25% { opacity: 1; }
+  50% { transform: translate3d(var(--dx), -8vh, 0); opacity: 0.35; }
+  75% { opacity: 1; }
+  100% { transform: translate3d(calc(var(--dx) * -0.6), 6vh, 0); opacity: 0.2; }
+}
+/* Sayrışan ulduzlar + axan ulduzlar */
+.amb[data-amb='galaxy'] i,
+.amb[data-amb='stars'] i {
+  left: var(--x);
+  top: var(--y);
+  width: calc(10px * var(--s));
+  height: calc(10px * var(--s));
+  background: radial-gradient(circle, #fff 0 12%, rgba(255, 255, 255, 0) 60%), linear-gradient(90deg, transparent 45%, #fff 50%, transparent 55%), linear-gradient(0deg, transparent 45%, #fff 50%, transparent 55%);
+  animation: ambTwinkle calc(var(--d) * 0.4) ease-in-out var(--dl) infinite;
+}
+.amb[data-amb='galaxy'] i.c2,
+.amb[data-amb='galaxy'] i.c5 {
+  filter: drop-shadow(0 0 4px #ff7af6);
+}
+@keyframes ambTwinkle {
+  0%, 100% { transform: scale(0.3) rotate(0deg); opacity: 0.2; }
+  50% { transform: scale(1) rotate(45deg); opacity: 1; }
+}
+.amb .shoot {
+  top: 12vh;
+  left: 70vw;
+  width: 120px;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0), #fff);
+  opacity: 0;
+  animation: ambShoot 9s ease-in 2s infinite;
+}
+.amb .shoot.s2 {
+  top: 30vh;
+  left: 40vw;
+  animation-delay: 6.5s;
+  animation-duration: 13s;
+}
+@keyframes ambShoot {
+  0% { transform: rotate(-30deg) translate3d(0, 0, 0); opacity: 0; }
+  2% { opacity: 1; }
+  8% { transform: rotate(-30deg) translate3d(-60vw, 0, 0); opacity: 0; }
+  100% { transform: rotate(-30deg) translate3d(-60vw, 0, 0); opacity: 0; }
+}
+/* Aurora: yumşaq işıq lentləri */
+.amb[data-amb='aurora'] b {
+  left: -30vw;
+  width: 160vw;
+  height: 38vh;
+  border-radius: 50%;
+  opacity: 0.45;
+  animation: ambAurora 16s ease-in-out infinite alternate;
+}
+.amb .au1 {
+  top: 2vh;
+  background: radial-gradient(ellipse at center, rgba(61, 255, 200, 0.55) 0%, rgba(61, 255, 200, 0) 65%);
+}
+.amb .au2 {
+  top: 12vh;
+  background: radial-gradient(ellipse at center, rgba(123, 92, 255, 0.5) 0%, rgba(123, 92, 255, 0) 62%);
+  animation-duration: 21s !important;
+  animation-direction: alternate-reverse !important;
+}
+.amb .au3 {
+  top: 24vh;
+  background: radial-gradient(ellipse at center, rgba(255, 95, 210, 0.35) 0%, rgba(255, 95, 210, 0) 60%);
+  animation-duration: 26s !important;
+}
+@keyframes ambAurora {
+  0% { transform: translate3d(-8vw, 0, 0) scaleY(0.8) skewX(-12deg); }
+  50% { transform: translate3d(6vw, 3vh, 0) scaleY(1.15) skewX(8deg); }
+  100% { transform: translate3d(10vw, -2vh, 0) scaleY(0.9) skewX(-6deg); }
+}
+/* Neon: sintvalv üfüqü — perspektivli şəbəkə və günəş */
+.amb .grid {
+  left: -50vw;
+  right: -50vw;
+  bottom: -2vh;
+  height: 34vh;
+  overflow: hidden;
+  transform: perspective(260px) rotateX(62deg);
+  transform-origin: 50% 100%;
+  opacity: 0.55;
+  -webkit-mask-image: linear-gradient(0deg, #000 30%, transparent);
+  mask-image: linear-gradient(0deg, #000 30%, transparent);
+}
+.amb .grid span {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -60px;
+  bottom: 0;
+  background-image: linear-gradient(rgba(255, 0, 212, 0.9) 2px, transparent 2px), linear-gradient(90deg, rgba(0, 229, 255, 0.8) 2px, transparent 2px);
+  background-size: 60px 60px;
+  animation: ambGrid 2.4s linear infinite;
+}
+@keyframes ambGrid {
+  to { transform: translate3d(0, 60px, 0); }
+}
+.amb .sun {
+  left: 50%;
+  bottom: 22vh;
+  width: 34vw;
+  height: 34vw;
+  max-width: 220px;
+  max-height: 220px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  opacity: 0.22;
+  background: linear-gradient(180deg, #ffe600 0%, #ff2e88 70%);
+  -webkit-mask-image: repeating-linear-gradient(180deg, #000 0 9px, transparent 9px 13px);
+  mask-image: repeating-linear-gradient(180deg, #000 0 9px, transparent 9px 13px);
+}
+
+/* ───────── Kolleksiya: 4 bölmə, lövhə və effekt kartları, böyük önizləmə ───────── */
+.store-tabs.st4 button {
+  flex-direction: column;
+  gap: 2px;
+  padding: 7px 2px 6px;
+  font-size: 11.5px;
+}
+.store-tabs.st4 svg {
+  width: 20px;
+  height: 20px;
+}
+.themes.boards canvas,
+.themes.effects canvas {
+  height: 112px;
+}
+.tc-play {
+  position: absolute;
+  right: 8px;
+  top: 74px;
+  width: 30px;
+  height: 30px;
+  padding: 8px;
+  border-radius: 50%;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.45);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25);
+}
+.tc-play svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.ipv-modal .modal {
+  background: radial-gradient(120% 70% at 50% 0%, #3b2490 0%, #22155c 55%, #160d3e 100%);
+}
+.ipv {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.ipv-canvas {
+  display: block;
+  width: 100%;
+  height: 250px;
+  border-radius: 20px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+.ipv-sound {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 170px;
+  border-radius: 20px;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 45%, var(--pc), rgba(0, 0, 0, 0) 70%), #1a1044;
+}
+.ipv-sound .pack-ic {
+  position: relative;
+  z-index: 1;
+  width: 88px;
+  height: 88px;
+  padding: 20px;
+  border-radius: 28px;
+}
+.ipv-wave {
+  position: absolute;
+  inset: 0;
+  background: repeating-radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.14) 0 2px, transparent 2px 22px);
+  animation: ipvWave 2.4s linear infinite;
+}
+@keyframes ipvWave {
+  from { transform: scale(1); opacity: 0.9; }
+  to { transform: scale(1.35); opacity: 0.2; }
+}
+.ipv-desc {
+  margin: 14px 4px 6px;
+  font-size: 15px;
+  font-weight: 800;
+  opacity: 0.88;
+}
+.ipv-have {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 12px;
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 800;
+  background: rgba(0, 0, 0, 0.25);
+}
+.ipv-have svg {
+  width: 16px;
+  height: 16px;
+}
