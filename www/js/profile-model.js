@@ -343,6 +343,52 @@ export class ProfileModel {
     return this.missions().list.filter((m) => !m.claimed && m.progress >= m.goal).length;
   }
 
+  // ─── Gündəlik çağırış ───
+  dailyBest(key) {
+    const dy = this.view().dy;
+    return dy.d === key ? dy.b : 0;
+  }
+  setDailyBest(key, score) {
+    if (score <= this.dailyBest(key)) return false;
+    this.me.dy = { d: key, b: Math.floor(score) };
+    this.changed();
+    return true;
+  }
+  dailyPlayed(key) {
+    return this.view().dd.has(key);
+  }
+  // Bu gün ilk dəfədirsə true (gündəlik bonus üçün)
+  markDailyPlayed(key) {
+    if (this.dailyPlayed(key)) return false;
+    this.me.dd.push(key);
+    if (this.me.dd.length > 400) this.me.dd.splice(0, this.me.dd.length - 400);
+    this.changed();
+    return true;
+  }
+  dailyDays() {
+    return this.view().dd.size;
+  }
+
+  // ─── Uğurlar ───
+  achUnlocked(id) {
+    return this.view().au.has(id);
+  }
+  achClaimed(id) {
+    return this.view().ac.has(id);
+  }
+  unlockAch(id) {
+    if (this.achUnlocked(id)) return false;
+    this.me.au.push(id);
+    this.changed();
+    return true;
+  }
+  claimAch(id) {
+    if (!this.achUnlocked(id) || this.achClaimed(id)) return false;
+    this.me.ac.push(id);
+    this.changed();
+    return true;
+  }
+
   // ─── Təlimat ───
   get tutorialDone() {
     return this.view().tu;

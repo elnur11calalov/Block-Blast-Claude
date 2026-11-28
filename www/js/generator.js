@@ -189,3 +189,64 @@ export class PieceGenerator {
     });
   }
 }
+
+// ─────────────────────────────────────────────────────────────
+//  Gündəlik çağırış: tarixə görə toxum → hamı üçün EYNİ fiqur ardıcıllığı.
+//  Lövhədən asılı deyil: k-cı dəst yalnız (toxum, k)-dan hesablanır,
+//  ona görə hansı gedişləri etməyindən asılı olmayaraq ardıcıllıq eynidir.
+// ─────────────────────────────────────────────────────────────
+export function dailyKey(d = new Date()) {
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+}
+
+// FNV-1a 32-bit
+export function hashSeed(str) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return h >>> 0;
+}
+
+export function dailySeed(key) {
+  return hashSeed('prizma:daily:v1:' + key);
+}
+
+export class SequenceGenerator {
+  constructor(seed) {
+    this.seed = seed >>> 0;
+  }
+
+  // k-cı dəst (0-dan): 3 fiqur + rəng
+  set(k) {
+    const rnd = mulberry32((this.seed ^ Math.imul(k + 1, 0x9e3779b1)) >>> 0);
+    // çətinlik dəstlər irəlilədikcə yavaş-yavaş artır; ilk dəstlərdə böyük fiqur yoxdur
+    const prog = Math.min(20000, k * 450);
+    const weights = SHAPES.map((s) => {
+      if (k < 3 && s.tier >= 3) return 0;
+      return Math.max(0.05, s.weight * tierFactor(s.tier, prog, 0.35));
+    });
+    const out = [];
+    let big = 0;
+    let guard = 0;
+    while (out.length < 3 && guard++ < 50) {
+      const s = weightedPick(SHAPES, weights, rnd);
+      if (s.tier >= 3 && big >= 1) continue; // dəstdə ən çox bir böyük fiqur
+      if (out.some((o) => o.shape.id === s.id) && rnd() < 0.7) continue;
+      if (s.tier >= 3) big++;
+      out.push({ shape: s, color: 0 });
+    }
+    const used = [];
+    for (const p of out) {
+      let c;
+      let g = 0;
+      do {
+        c = 1 + Math.floor(rnd() * 7);
+      } while (used.includes(c) && g++ < 12);
+      used.push(c);
+      p.color = c;
+    }
+    return out;
+  }
+}

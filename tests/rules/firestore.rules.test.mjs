@@ -240,3 +240,17 @@ test('son oyunlar və yeni statistika ilə replika yazılır', async () => {
   m.stat('clears', 12);
   await assertSucceeds(pushReplica(db('alice'), 'alice', m.s.rid, m.s.me));
 });
+
+// ─── Gündəlik çağırış liderbordu ───
+function dayKey(d) {
+  return `d-${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+}
+test('gündəlik liderbord: bu gün və dünən yazıla bilər, köhnə/gələcək gün yox', async () => {
+  const a = db('alice');
+  const now = new Date();
+  await assertSucceeds(setDoc(doc(a, `leaderboards/${dayKey(now)}/entries/alice`), entry()));
+  await assertSucceeds(setDoc(doc(a, `leaderboards/${dayKey(new Date(now.getTime() - 86400000))}/entries/alice`), entry()));
+  await assertFails(setDoc(doc(a, `leaderboards/${dayKey(new Date(now.getTime() - 3 * 86400000))}/entries/alice`), entry()));
+  await assertFails(setDoc(doc(a, `leaderboards/${dayKey(new Date(now.getTime() + 2 * 86400000))}/entries/alice`), entry()));
+  await assertSucceeds(getDoc(doc(db(null), `leaderboards/${dayKey(now)}/entries/alice`)));
+});

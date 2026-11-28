@@ -40,7 +40,7 @@ service cloud.firestore {
     }
 
     // ── Liderbordlar (Mərhələ 2-də qoşulur) ──
-    // leaderboards/{board}/entries/{uid}, board: "all" | "m-YYYY-MM" (UTC)
+    // leaderboards/{board}/entries/{uid}, board: "all" | "m-YYYY-MM" | "d-YYYY-MM-DD" (UTC)
     match /leaderboards/{board}/entries/{uid} {
       // Qonaqlar da oxuya bilər
       allow read: if true;
@@ -68,8 +68,14 @@ service cloud.firestore {
     function monthBoard() {
       return 'm-' + string(request.time.year()) + '-' + two(request.time.month());
     }
+    function dayBoard(t) {
+      return 'd-' + string(t.year()) + '-' + two(t.month()) + '-' + two(t.day());
+    }
+    // Gündəlik çağırış: bu gün və ya dünən (UTC; gecə yarısı bitən oyunlar üçün)
     function validBoard(b) {
-      return b == 'all' || b == monthBoard();
+      return b == 'all' || b == monthBoard()
+        || b == dayBoard(request.time)
+        || b == dayBoard(request.time - duration.value(1, 'd'));
     }
 
     // Sadə anti-fırıldaq: məlumatın daxili ardıcıllığı və fiziki limitlər.
@@ -108,7 +114,7 @@ service cloud.firestore {
         && (!('code' in p) || (p.code is string && p.code.matches('^[A-HJ-NP-Z2-9]{7}$')))
         && p.level is int && p.level >= 1 && p.level <= 100000
         && p.best is int && p.best >= 0 && p.best <= 10000000
-        && p.boards is list && p.boards.size() <= 400
+        && p.boards is list && p.boards.size() <= 1200
         && p.updatedAt == request.time;
     }
 

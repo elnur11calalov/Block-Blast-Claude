@@ -482,16 +482,23 @@ export class Renderer {
       for (let x = 0; x < GRID; x++) {
         const cx = x0 + pad + x * cell;
         const cy = y0 + pad + y * cell;
+        // Xana: aydın görünən dolğu + nazik kənar xətti + daxili kölgə/işıq
         rr(ctx, cx + ins, cy + ins, cell - ins * 2, cell - ins * 2, cell * 0.16);
-        ctx.fillStyle = th.board.socket;
+        ctx.fillStyle = th.board.cell || th.board.socket;
         ctx.fill();
         ctx.save();
         ctx.clip();
-        ctx.fillStyle = th.dark ? 'rgba(0,0,0,0.18)' : 'rgba(80,40,120,0.06)';
-        ctx.fillRect(cx, cy, cell, cell * 0.22);
+        ctx.fillStyle = th.dark ? 'rgba(0,0,0,0.22)' : 'rgba(80,40,120,0.07)';
+        ctx.fillRect(cx, cy, cell, cell * 0.2);
         ctx.fillStyle = th.board.socketHi;
-        ctx.fillRect(cx, cy + cell * 0.8, cell, cell * 0.2);
+        ctx.fillRect(cx, cy + cell * 0.82, cell, cell * 0.18);
         ctx.restore();
+        if (th.board.line) {
+          rr(ctx, cx + ins + 0.5, cy + ins + 0.5, cell - ins * 2 - 1, cell - ins * 2 - 1, cell * 0.16);
+          ctx.lineWidth = 1;
+          ctx.strokeStyle = th.board.line;
+          ctx.stroke();
+        }
       }
     }
     this.boardImg = { img: c, x: -pad - m, y: -pad - m, size };

@@ -10,6 +10,7 @@ import { describeAuthError, diagText } from './auth-errors.js';
 import { VERSION } from './config.js';
 import { validateName, NAME_MAX } from './names.js';
 import { $, el, tap, esc } from './dom.js';
+import { achievements } from './services/achievements.js';
 
 function ago(ts) {
   if (!ts) return '';
@@ -94,6 +95,7 @@ const methods = {
     const st = progress.stats;
     const pct = Math.min(100, (progress.xp / progress.xpNeed) * 100);
     const expired = !guest && cloud.status === 'expired';
+    const achReady = achievements.readyCount();
     const html = `
       <div class="pf-head">
         <button class="pf-avatar" aria-label="${esc(t('chooseAvatar'))}">${avatarHTML(progress.avatar, photo(), 'lg')}<i class="pf-badge">${ICON.edit}</i></button>
@@ -112,7 +114,7 @@ const methods = {
             : `<div class="pf-acc-row"><span class="pf-cloud">${CLOUD_ICON}</span><div class="pf-acc-txt"><b>${esc(acc.email || acc.name || '')}</b>
                <small class="sync-line"></small></div></div>
                ${expired ? `<button class="btn-google" data-act="signin">${GOOGLE_G}<span>${t('signInGoogle')}</span></button>` : ''}
-               <button class="btn ghost" data-act="signout">${ICON.home}<span>${t('signOut')}</span></button>`
+               <div class="pf-acc-actions"><button class="pf-small" data-act="signout">${t('signOut')}</button></div>`
         }
       </div>
       ${this._lastErrorRow(guest || expired)}
@@ -124,9 +126,10 @@ const methods = {
       </div>
       <div class="pf-links">
         <button class="pf-link" data-act="stats">${ICON.stats}<span>${t('stats')}</span></button>
+        <button class="pf-link" data-act="ach">${ICON.trophy}<span>${t('achievements')}</span>${achReady ? `<em class="dot">${achReady}</em>` : ''}</button>
         <button class="pf-link" data-act="settings">${ICON.settings}<span>${t('settings')}</span></button>
       </div>
-      ${guest ? '' : `<button class="btn danger-ghost" data-act="delete">${ICON.trash}<span>${t('deleteAccount')}</span></button>`}
+      ${guest ? '' : `<div class="pf-danger"><button class="pf-small danger" data-act="delete">${ICON.trash}<span>${t('deleteAccount')}</span></button></div>`}
     `;
     // Eyni məzmunu yenidən qurma (şəkil yenidən yüklənməsin, ekran titrəməsin)
     if (html === this._profileHtml) return;
@@ -144,6 +147,7 @@ const methods = {
         else if (a === 'delete') this.doDelete();
         else if (a === 'stats') this.openStats();
         else if (a === 'settings') this.openSettings();
+        else if (a === 'ach') this.openAchievements();
       })
     );
     const line = $('.sync-line', body);

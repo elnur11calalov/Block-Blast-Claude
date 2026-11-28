@@ -253,6 +253,45 @@ class Progress {
     this.emit('changed');
   }
 
+  // ─── Gündəlik çağırış ───
+  dailyBest(key) {
+    return this.m.dailyBest(key);
+  }
+  setDailyBest(key, score) {
+    if (!this.m.setDailyBest(key, score)) return false;
+    this._touch();
+    return true;
+  }
+  dailyPlayed(key) {
+    return this.m.dailyPlayed(key);
+  }
+  markDailyPlayed(key) {
+    const first = this.m.markDailyPlayed(key);
+    if (first) this._touch();
+    return first;
+  }
+  dailyDays() {
+    return this.m.dailyDays();
+  }
+
+  // ─── Uğurlar (achievements.js idarə edir) ───
+  achUnlocked(id) {
+    return this.m.achUnlocked(id);
+  }
+  achClaimed(id) {
+    return this.m.achClaimed(id);
+  }
+  unlockAch(id) {
+    const ok = this.m.unlockAch(id);
+    if (ok) this._touch();
+    return ok;
+  }
+  claimAch(id) {
+    const ok = this.m.claimAch(id);
+    if (ok) this._touch();
+    return ok;
+  }
+
   recentGames() {
     return this.m.recentGames();
   }

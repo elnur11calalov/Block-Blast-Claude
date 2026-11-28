@@ -9,7 +9,7 @@ import { xpForLevel } from './config.js';
 // Hər hesabın başlanğıc hədiyyəsi (replika başına deyil, hesab başına bir dəfə)
 export const BASE = Object.freeze({ coins: 150, boosters: { undo: 2, bomb: 1, refresh: 2 } });
 export const BOOSTER_IDS = ['undo', 'bomb', 'refresh'];
-export const ADD_STATS = ['games', 'totalScore', 'lines', 'perfect', 'blocks', 'time', 'moves', 'clears'];
+export const ADD_STATS = ['games', 'totalScore', 'lines', 'perfect', 'blocks', 'time', 'moves', 'clears', 'friends'];
 export const MAX_STATS = ['best', 'bestCombo', 'maxLines', 'maxLinesGame', 'longestGame'];
 // Son oyunlar: hər replikada ən çox bu qədər, birləşmiş görünüşdə də bu qədər
 export const RECENT_MAX = 30;
@@ -45,7 +45,7 @@ export function emptyReplica(epoch = 0, now = Date.now()) {
     b: { undo: { e: 0, s: 0 }, bomb: { e: 0, s: 0 }, refresh: { e: 0, s: 0 } },
     xp: 0,
     lr: 1,
-    st: { games: 0, totalScore: 0, lines: 0, perfect: 0, blocks: 0, time: 0, moves: 0, clears: 0 },
+    st: { games: 0, totalScore: 0, lines: 0, perfect: 0, blocks: 0, time: 0, moves: 0, clears: 0, friends: 0 },
     mx: { best: 0, bestCombo: 0, maxLines: 0, maxLinesGame: 0, longestGame: 0 },
     th: ['prism'],
     lw: { theme: ['prism', 0], name: [null, 0], avatar: [null, 0] },
@@ -54,9 +54,28 @@ export function emptyReplica(epoch = 0, now = Date.now()) {
     // Son oyunlar: { t: başlama vaxtı (ms), s: xal, l: xətt, d: müddət (s), m: gediş }
     // (Firestore iç-içə massivləri qəbul etmir — obyektlər siyahısı)
     rg: [],
+    // Gündəlik çağırış: bugünkü rekord və oynanılan günlər (UTC tarixləri)
+    dy: { d: null, b: 0 },
+    dd: [],
+    // Uğurlar: açılanlar və mükafatı alınanlar (artan çoxluqlar)
+    au: [],
+    ac: [],
     rv: null,
     tu: false,
   };
+}
+
+function idList(v, max) {
+  if (!Array.isArray(v)) return [];
+  const out = [];
+  for (const x of v) if (typeof x === 'string' && /^[a-z0-9_]{1,32}$/.test(x) && !out.includes(x)) out.push(x);
+  return out.slice(-max);
+}
+function dateList(v, max) {
+  if (!Array.isArray(v)) return [];
+  const out = [];
+  for (const x of v) if (dateStr(x) && !out.includes(x)) out.push(x);
+  return out.sort().slice(-max);
 }
 
 export function sanitizeRecent(list) {
@@ -115,6 +134,10 @@ export function sanitizeReplica(r) {
     if (r.ms.cl && typeof r.ms.cl === 'object') for (const k of Object.keys(r.ms.cl).slice(0, 16)) out.ms.cl[k] = r.ms.cl[k] === true;
   }
   out.rg = sanitizeRecent(r.rg);
+  if (r.dy) out.dy = { d: dateStr(r.dy.d), b: Math.floor(num(r.dy.b, 1e8)) };
+  out.dd = dateList(r.dd, 400);
+  out.au = idList(r.au, 300);
+  out.ac = idList(r.ac, 300);
   out.rv = dateStr(r.rv);
   out.tu = r.tu === true;
   return out;
@@ -128,10 +151,14 @@ export function emptyAgg() {
     b: { undo: { e: 0, s: 0 }, bomb: { e: 0, s: 0 }, refresh: { e: 0, s: 0 } },
     xp: 0,
     lr: 1,
-    st: { games: 0, totalScore: 0, lines: 0, perfect: 0, blocks: 0, time: 0, moves: 0, clears: 0 },
+    st: { games: 0, totalScore: 0, lines: 0, perfect: 0, blocks: 0, time: 0, moves: 0, clears: 0, friends: 0 },
     mx: { best: 0, bestCombo: 0, maxLines: 0, maxLinesGame: 0, longestGame: 0 },
     th: new Set(['prism']),
     rgLists: [],
+    dy: { d: null, b: 0 },
+    dd: new Set(),
+    au: new Set(),
+    ac: new Set(),
     lw: { theme: ['prism', 0], name: [null, 0], avatar: [null, 0] },
     dl: { last: null, streak: 0 },
     msRecs: [],
@@ -166,6 +193,10 @@ export function addToAgg(agg, r) {
   }
   if (r.ms.day) agg.msRecs.push(r.ms);
   if (r.rg && r.rg.length) agg.rgLists.push(r.rg);
+  agg.dy = mergeDaily(agg.dy, r.dy);
+  for (const d of r.dd) agg.dd.add(d);
+  for (const a of r.au) agg.au.add(a);
+  for (const a of r.ac) agg.ac.add(a);
   if (r.rv && (!agg.rv || r.rv > agg.rv)) agg.rv = r.rv;
   agg.tu = agg.tu || r.tu;
   return agg;
@@ -193,9 +224,21 @@ export function combineAgg(a, b) {
   out.dl = dls.reduce((best, d) => (!best.last || d.last > best.last || (d.last === best.last && d.streak > best.streak) ? d : best), { last: null, streak: 0 });
   out.msRecs = a.msRecs.concat(b.msRecs);
   out.rgLists = a.rgLists.concat(b.rgLists);
+  out.dy = mergeDaily(a.dy, b.dy);
+  out.dd = new Set([...a.dd, ...b.dd]);
+  out.au = new Set([...a.au, ...b.au]);
+  out.ac = new Set([...a.ac, ...b.ac]);
   out.rv = [a.rv, b.rv].filter(Boolean).sort().pop() || null;
   out.tu = a.tu || b.tu;
   return out;
+}
+
+// Bugünkü rekord: ən son gün qalib, eyni gündə maksimum
+export function mergeDaily(a, b) {
+  if (!b || !b.d) return a;
+  if (!a || !a.d || b.d > a.d) return { d: b.d, b: b.b };
+  if (b.d === a.d && b.b > a.b) return { d: a.d, b: b.b };
+  return a;
 }
 
 // ─── Görünüş köməkçiləri ───

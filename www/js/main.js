@@ -7,6 +7,7 @@ import { haptics } from './haptics.js';
 import { progress } from './progress.js';
 import { setLang, detectLang, t } from './i18n.js';
 import { cloud } from './services/cloud-sync.js';
+import { achievements } from './services/achievements.js';
 
 const $ = (s) => document.querySelector(s);
 const app = $('#app');
@@ -83,32 +84,53 @@ if (window.visualViewport) window.visualViewport.addEventListener('resize', queu
 
 // ─── Ekranlar ───
 function enterGame() {
+  app.dataset.mode = game.mode;
+  ui.updateModeBadge();
   ui.showScreen('game');
   ui.updateBoosters();
   queueLayout();
 }
 
+// Klassik yarımçıq oyunu bitir (yaddaşdakı gündəlik oyuna toxunmadan)
+function abandonClassic() {
+  if (game.mode === 'classic') game.abandon();
+  else game.clearSave('classic');
+}
+
 const handlers = {
+  // Klassik rejim
   play(forceNew = false, fromGameOver = false) {
-    if (forceNew && !fromGameOver && game.hasSave()) {
+    if (forceNew && !fromGameOver && game.hasSave('classic')) {
       ui.confirm(t('restartConfirm'), () => {
-        game.abandon();
-        game.newGame();
+        abandonClassic();
+        game.newGame('classic');
         enterGame();
       });
       return;
     }
-    if (!fromGameOver) game.abandon();
-    game.newGame();
+    if (!fromGameOver) abandonClassic();
+    game.newGame('classic');
     enterGame();
   },
   resume() {
-    game.resumeSaved();
+    game.resumeSaved('classic');
+    enterGame();
+  },
+  // Gündəlik çağırış: yarımçıq oyun varsa davam, yoxsa yeni cəhd (eyni ardıcıllıq)
+  playDaily() {
+    if (game.hasSave('daily')) game.resumeSaved('daily');
+    else game.newGame('daily');
+    enterGame();
+  },
+  // Oyun sonundan "Yenidən oyna" — eyni rejimdə
+  playAgain() {
+    game.newGame(game.mode);
     enterGame();
   },
   restart() {
+    const mode = game.mode;
     game.abandon();
-    game.newGame();
+    game.newGame(mode);
     enterGame();
   },
   revive() {
@@ -149,6 +171,12 @@ ui.attach(game, handlers);
 // Bulud sinxronu: fon prosesi — oyun heç vaxt onu gözləmir
 cloud.on(() => ui.updateSyncStatus());
 cloud.init({ askConflict: (local, remote) => ui.askConflict(local, remote) });
+
+// Uğurlar: göstəricilər dəyişəndə yoxlanılır, yeni açılanlar bildirilir
+achievements.on((type, data) => {
+  if (type === 'unlocked') ui.achievementToast(data);
+});
+achievements.init();
 ui.refreshTexts();
 
 // ─── Həyat dövrü: arxa plana keçəndə yadda saxla, səsi dayandır ───

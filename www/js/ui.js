@@ -9,6 +9,10 @@ import { drawThemePreview } from './renderer.js';
 import { rewards } from './services/rewards.js';
 
 import { $, el, tap, esc } from './dom.js';
+import { dailyKey } from './generator.js';
+import { achievements } from './services/achievements.js';
+
+const DAILY_BONUS_SHOWN = 60;
 
 export class UI {
   constructor() {
@@ -110,6 +114,7 @@ export class UI {
       badge.classList.toggle('buy', n <= 0);
       let disabled = false;
       if (this.game && id === 'undo') disabled = !this.game.canUndo();
+      if (this.game && this.game.isDaily) disabled = true;
       b.classList.toggle('disabled', disabled);
       b.classList.toggle('active', id === 'bomb' && this.game && this.game.bombMode);
     });
@@ -153,6 +158,10 @@ export class UI {
   onBooster(id) {
     const g = this.game;
     if (!g || g.state !== 'play') return;
+    if (g.isDaily) {
+      this.toast(t('dailyNoBoosters'));
+      return;
+    }
     if (id === 'bomb' && g.bombMode) {
       g.cancelBomb(true);
       return;
@@ -250,7 +259,7 @@ export class UI {
   // dinamik hissələr isə yerində yenilənir — animasiyalar sıfırlanmır, şəkil yenidən yüklənmir.
   renderHome(force = false) {
     const home = $('#home');
-    const hasSave = !!(this.game && this.game.hasSave());
+    const hasSave = !!(this.game && this.game.hasSave('classic'));
     const key = `${getLang()}|${hasSave}`;
     if (force || this._homeKey !== key || !$('.home-play', home)) {
       this._homeKey = key;
@@ -271,14 +280,15 @@ export class UI {
       <div class="home-play">
         <button class="btn-play" id="btnPlay">${ICON.play}<span>${hasSave ? t('continue') : t('play')}</span></button>
         ${hasSave ? `<button class="btn-link" id="btnNew">${ICON.restart}<span>${t('newGame')}</span></button>` : ''}
+        <div class="slot slot-daily"></div>
       </div>
       <nav class="home-nav">
         <button data-act="missions">${ICON.missions}<span>${t('missions')}</span><em class="dot" hidden></em></button>
         <button data-act="themes">${ICON.themes}<span>${t('themes')}</span></button>
         <button data-act="leaderboard">${ICON.trophy}<span>${t('leaderboard')}</span></button>
-        <button data-act="profile">${ICON.user}<span>${t('profile')}</span></button>
+        <button data-act="profile">${ICON.user}<span>${t('profile')}</span><em class="dot" hidden></em></button>
       </nav>`;
-      tap($('#btnPlay', home), () => (this.game.hasSave() ? this.handlers.resume() : this.handlers.play()));
+      tap($('#btnPlay', home), () => (this.game.hasSave('classic') ? this.handlers.resume() : this.handlers.play()));
       const bn = $('#btnNew', home);
       if (bn) tap(bn, () => this.handlers.play(true));
       home.querySelectorAll('.home-nav button').forEach((b) =>
@@ -313,6 +323,7 @@ export class UI {
       tap($('#btnGift', n), () => this.openDaily())
     );
     this._setHomePart('.slot-missions', this._homeMissions(), (n) => tap($('.home-missions', n), () => this.openMissions()));
+    this._setHomePart('.slot-daily', this._homeDaily(), (n) => tap($('#btnDaily', n), () => this.handlers.playDaily()));
     const coins = $('#homeCoins', home);
     const c = fmt(progress.coins);
     if (coins.textContent !== c) coins.textContent = c;
@@ -323,7 +334,33 @@ export class UI {
     const dot = $('.home-nav [data-act="missions"] .dot', home);
     dot.hidden = !ready;
     dot.textContent = ready || '';
+    const achReady = achievements.readyCount();
+    const pdot = $('.home-nav [data-act="profile"] .dot', home);
+    pdot.hidden = !achReady;
+    pdot.textContent = achReady || '';
     this.updateSyncStatus();
+  }
+
+  _homeDaily() {
+    const key = dailyKey();
+    const best = progress.dailyBest(key);
+    const played = progress.dailyPlayed(key);
+    const inProgress = this.game && this.game.hasSave('daily');
+    const sub = inProgress ? t('dailyContinue') : best ? t('dailyYourBest', { n: fmt(best) }) : t('dailySame');
+    return `<button class="btn-daily" id="btnDaily">${ICON.calendar}<span class="bd-txt"><b>${t('dailyChallenge')}</b><small>${sub}</small></span>${
+      played ? `<i class="bd-ok">${ICON.check}</i>` : `<em class="bd-bonus">${ICON.gem}+${DAILY_BONUS_SHOWN}</em>`
+    }</button>`;
+  }
+
+  // Oyun zamanı rejim nişanı (gündəlik çağırış)
+  updateModeBadge() {
+    const b = $('#modeBadge');
+    if (!b) return;
+    if (this.game && this.game.isDaily) {
+      const [y, m, d] = this.game.dailyKey.split('-');
+      b.textContent = t('dailyBadge', { d: `${d}.${m}` });
+      b.hidden = false;
+    } else b.hidden = true;
   }
 
   _homeMissions() {
@@ -437,6 +474,8 @@ export class UI {
       cls: 'pause',
       buttons: [
         { label: t('resume'), cls: 'primary big', icon: 'play' },
+        // Qrafika: oyunun görünüşünü (temanı) fasilədən dəyişmək
+        { label: t('graphics'), cls: 'secondary', icon: 'themes', onClick: () => (this.openThemes(), false) },
         {
           label: t('restart'),
           cls: 'secondary',
@@ -478,12 +517,14 @@ export class UI {
 
   // ─── Oyun sonu ───
   showGameOver(info) {
-    const { score, best, isRecord, earned, canRevive, reviveFree, toRecord } = info;
+    const { score, best, isRecord, earned, canRevive, reviveFree, toRecord, daily, dailyBonus } = info;
     const body = el(`<div class="go">
+      ${daily ? `<div class="go-daily">${ICON.calendar}<span>${t('dailyChallenge')}</span></div>` : ''}
       ${isRecord ? `<div class="go-ribbon">${ICON.crown}<span>${t('newRecord')}</span></div>` : ''}
       <div class="go-label">${t('score')}</div>
       <div class="go-score" id="goScore">0</div>
-      <div class="go-best">${ICON.crown}<span>${t('best')}</span><b>${fmt(best)}</b></div>
+      <div class="go-best">${ICON.crown}<span>${daily ? t('dailyBest') : t('best')}</span><b>${fmt(best)}</b></div>
+      ${dailyBonus ? `<div class="go-earned bonus">${ICON.gift}<span>${t('dailyBonus', { n: dailyBonus })}</span></div>` : ''}
       ${!isRecord && toRecord > 0 && toRecord < Math.max(1500, best * 0.35) ? `<div class="go-near">${t('toRecord', { n: fmt(toRecord) })}</div>` : ''}
       ${earned > 0 ? `<div class="go-earned">${ICON.gem}<span>${t('earned', { n: earned })}</span></div>` : ''}
     </div>`);
@@ -505,7 +546,8 @@ export class UI {
         },
       });
     }
-    buttons.push({ label: t('playAgain'), cls: 'primary big', icon: 'restart', onClick: () => (this.handlers.play(true, true), true) });
+    buttons.push({ label: t('playAgain'), cls: 'primary big', icon: 'restart', onClick: () => (this.handlers.playAgain(), true) });
+    if (daily) buttons.push({ label: t('leaderboard'), cls: 'secondary', icon: 'trophy', onClick: () => (setTimeout(() => this.openLeaderboard('day'), 230), true) });
     buttons.push({ label: t('home'), cls: 'ghost', icon: 'home', onClick: () => (this.handlers.home(), true) });
     this.modal({ title: t('gameOver'), body, buttons, cls: 'gameover' + (isRecord ? ' record' : ''), dismissable: false });
     // xal sayğacı

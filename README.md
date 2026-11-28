@@ -68,6 +68,14 @@ Fiqurları taxtaya sürüşdür, sıraları və sütunları doldur — partlası
 - **Geniş statistika** (Profil → Statistika): son 30 oyunun qrafiki, ümumi / rekordlar / oyun tərzi göstəriciləri
 - Aşağı menyu: Tapşırıqlar · Temalar · Liderbord · Profil (Statistika və Ayarlar Profildən açılır)
 
+### Gündəlik çağırış və uğurlar
+- **Gündəlik çağırış:** tarixə (UTC) görə toxum — bu gün **hamı eyni fiqur ardıcıllığını** alır
+  (generator lövhədən asılı deyil, deterministikdir); ayrıca "Bu gün" liderbordu; gücləndirici və
+  dirçəliş yoxdur (bərabər şərait); günün ilk bitmiş oyunu üçün +60 kristal bonus; yarımçıq oyun ayrıca saxlanılır
+- **Uğurlar** (Profil → Uğurlar): 12 qrup, 42 səviyyə (bürünc → gümüş → qızıl → almaz), təyinatlar
+  `config.js`-də (`ACHIEVEMENT_GROUPS`); kristal + XP mükafatı; nişanlar kolleksiyası; cihazlar arasında sinxron
+- Fasilə menyusunda **Qrafika** — oyun zamanı görünüşü (temanı) dəyişmək
+
 ### Gələcək üçün hazırlıq
 - `www/js/services/rewards.js` — bütün kristal/gücləndirici axını bir qatdan keçir;
   mükafatlı reklam (AdMob) və tətbiqdaxili alış üçün qoşulma yerləri qeyd olunub
@@ -143,6 +151,7 @@ www/                    ← oyunun özü (veb-tətbiq)
     ui-profile.js       profil, avatar, giriş/çıxış, toqquşma pəncərəsi
     ui-social.js        liderbord, dostlar, geniş statistika (qrafik)
     social.js           liderbord/dost kodu köməkçiləri
+    achievements.js     uğurların hesablanması (saf funksiyalar)
     auth-errors.js      giriş xətalarının kodları və məsləhətlər
     names.js            oyunçu adının yoxlanması
     firebase-config.js  Firebase veb konfiqurasiyası (gizli deyil)
@@ -152,6 +161,7 @@ www/                    ← oyunun özü (veb-tətbiq)
       cloud-sync.js     fon sinxronu, toqquşma, hesabın silinməsi
       rewards.js        mükafat/gəlir qatı (reklam və alış üçün hazır)
       leaderboard.js    liderbord, açıq profil, dost kodları, dostlar
+      achievements.js   uğurların izlənməsi, bildiriş, mükafat
   vendor/firebase.js    yerli Firebase SDK (npm run vendor ilə yığılır)
   sw.js, manifest.webmanifest   ← PWA / oflayn
 android/                ← Android layihəsi (Capacitor)

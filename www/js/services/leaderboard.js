@@ -13,7 +13,7 @@ import { loadFirebase } from './firebase.js';
 import { auth } from './auth.js';
 import { progress } from '../progress.js';
 import { storage } from '../storage.js';
-import { monthBoard, buildEntry, entryPlausible, makeFriendCode, normalizeCode, CODE_RE, MAX_FRIENDS, safePhoto, sortRows, chunk } from '../social.js';
+import { monthBoard, dayBoard, boardWritable, buildEntry, entryPlausible, makeFriendCode, normalizeCode, CODE_RE, MAX_FRIENDS, safePhoto, sortRows, chunk } from '../social.js';
 
 const CACHE_KEY = 'prizma.lb.cache';
 const BEST_KEY = 'prizma.lb.best';
@@ -116,14 +116,15 @@ class Leaderboard {
     return { name: progress.name || 'Oyunçu', avatar: progress.avatar || 'a0', photo: acc.photo || '' };
   }
 
-  // Oyun bitəndə çağırılır (game.js) — oyunu gözlətmir
-  async submitGame(game) {
+  // Oyun bitəndə çağırılır (game.js) — oyunu gözlətmir.
+  // dailyKey verilibsə — yalnız həmin günün gündəlik liderborduna yazılır.
+  async submitGame(game, dailyKey = null) {
     if (!this.canWrite) return;
     const entry = buildEntry(game, this._profileData());
     if (!entryPlausible(entry)) return;
     const pending = storage.get(PENDING_KEY, {}) || {};
     const mine = pending[progress.owner] || {};
-    for (const board of ['all', monthBoard()]) {
+    for (const board of dailyKey ? [dayBoard(dailyKey)] : ['all', monthBoard()]) {
       if (!mine[board] || mine[board].score < entry.score) mine[board] = entry;
     }
     pending[progress.owner] = mine;
@@ -144,8 +145,8 @@ class Leaderboard {
       let wroteMonth = null;
       for (const board of Object.keys(mine)) {
         const entry = mine[board];
-        // Köhnə ayın növbədə qalmış nəticəsi artıq yazıla bilməz
-        if (board !== 'all' && board !== monthBoard()) {
+        // Köhnə ayın / günün növbədə qalmış nəticəsi artıq yazıla bilməz
+        if (!boardWritable(board)) {
           delete mine[board];
           continue;
         }
@@ -207,7 +208,7 @@ class Leaderboard {
         avatar: p.avatar,
         level: Math.max(1, Math.floor(progress.level)),
         best: Math.floor(progress.best),
-        boards: boards.slice(-400),
+        boards: boards.slice(-1200),
         updatedAt: fb.serverTimestamp(),
       };
       const photo = p.avatar === 'g' ? safePhoto(p.photo) : '';

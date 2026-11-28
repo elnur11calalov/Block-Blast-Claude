@@ -23,6 +23,8 @@ function getPlugin() {
 
 function vib(pattern) {
   try {
+    // Brauzer istifadəçi toxunmadan titrəməyə icazə vermir (konsolda xəta yazmasın)
+    if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
     if (navigator.vibrate) navigator.vibrate(pattern);
   } catch {
     /* dəstəklənmir */

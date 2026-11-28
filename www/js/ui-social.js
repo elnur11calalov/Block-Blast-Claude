@@ -5,7 +5,9 @@ import { progress } from './progress.js';
 import { audio } from './audio.js';
 import { haptics } from './haptics.js';
 import { leaderboard, SocialError } from './services/leaderboard.js';
-import { monthBoard, CODE_LEN } from './social.js';
+import { achievements } from './services/achievements.js';
+import { monthBoard, dayBoard, CODE_LEN } from './social.js';
+import { dailyKey } from './generator.js';
 import { $, el, tap, esc } from './dom.js';
 
 const BAR = '#9a78ff'; // validasiyadan keçib: tünd fonda parlaqlıq zolağı + 3:1 kontrast
@@ -110,7 +112,76 @@ function drawRecentChart(wrap, games, best) {
   svg.addEventListener('pointerleave', () => show(-1));
 }
 
+const ROMAN = ['I', 'II', 'III', 'IV', 'V'];
+const TIER_CLS = ['t1', 't2', 't3', 't4', 't4'];
+
+function achName(a) {
+  return `${t('ach_' + a.group)} ${ROMAN[a.tier - 1]}`;
+}
+
 const methods = {
+  // ─── Uğurlar: kolleksiya + qruplar ───
+  openAchievements() {
+    const body = el(`<div class="ach"></div>`);
+    const render = () => {
+      const list = achievements.list();
+      const groups = achievements.summary();
+      const unlocked = list.filter((a) => a.unlocked).length;
+      body.innerHTML = `
+        <div class="ach-head"><b>${t('achProgress', { a: unlocked, b: list.length })}</b>
+          <div class="xp"><i style="width:${(unlocked / list.length) * 100}%"></i></div></div>
+        <h3>${t('achCollection')}</h3>
+        <div class="ach-medals">${list
+          .map((a) => `<span class="medal ${TIER_CLS[a.tier - 1]}${a.unlocked ? '' : ' locked'}" title="${esc(achName(a))}">${ICON[a.icon] || ICON.star}</span>`)
+          .join('')}</div>
+        <div class="ach-groups">${groups
+          .map((g) => {
+            const cur = g.claimable[0] || g.next || g.items[g.items.length - 1];
+            // Alına bilən uğurda zolaq həmin uğurun hədəfini göstərir (dolu)
+            const target = g.claimable.length ? cur : g.next;
+            const pct = target ? Math.min(100, (g.value / target.goal) * 100) : 100;
+            const pips = g.items.map((a) => `<i class="${a.unlocked ? 'on ' + TIER_CLS[a.tier - 1] : ''}"></i>`).join('');
+            const action = g.claimable.length
+              ? `<button class="m-claim" data-id="${cur.id}">${ICON.gem}<span>${cur.coins}</span></button>`
+              : g.next
+                ? `<span class="ach-reward">${ICON.gem}${g.next.coins}</span>`
+                : `<span class="ach-done">${ICON.check}</span>`;
+            return `<div class="ach-row${g.claimable.length ? ' ready' : ''}">
+              <span class="medal ${TIER_CLS[cur.tier - 1]}${cur.unlocked ? '' : ' locked'}">${ICON[g.icon] || ICON.star}</span>
+              <div class="ach-main"><b>${esc(achName(cur))}</b><small>${t('achd_' + g.id, { n: fmt(cur.goal) })}</small>
+                <div class="ach-bar"><i style="width:${pct}%"></i><span>${target ? `${fmt(Math.min(g.value, target.goal))} / ${fmt(target.goal)}` : t('achAllDone')}</span></div>
+                <div class="ach-pips">${pips}</div></div>
+              ${action}
+            </div>`;
+          })
+          .join('')}</div>`;
+      body.querySelectorAll('.m-claim').forEach((b) =>
+        tap(b, () => {
+          const a = achievements.claim(b.dataset.id);
+          if (!a) return;
+          audio.reward();
+          haptics.success();
+          this.flyCoins(b, 6);
+          render();
+          this._updateHome && this._updateHome();
+          if (this._profileBody) this._renderProfile();
+        })
+      );
+    };
+    render();
+    this.modal({ title: t('achievements'), body, cls: 'ach-modal' });
+  },
+
+  // Yeni açılan uğurlar üçün bildiriş
+  achievementToast(list) {
+    if (!list || !list.length) return;
+    if (list.length > 2) this.toast(t('achUnlockedN', { n: list.length }), 'trophy');
+    else list.forEach((a, i) => setTimeout(() => this.toast(t('achUnlocked', { name: esc(achName(a)) }), 'trophy'), i * 900));
+    audio.levelUp();
+    haptics.success();
+    this._updateHome && this._updateHome();
+  },
+
   // ─── Geniş statistika ───
   openStats() {
     const s = progress.stats;
@@ -170,6 +241,7 @@ const methods = {
   openLeaderboard(tab = 'month', prefillCode = '') {
     const body = el(`<div class="lb">
       <div class="seg lb-tabs" role="tablist">
+        <button data-tab="day">${t('lb_day')}</button>
         <button data-tab="month">${t('lb_month')}</button>
         <button data-tab="all">${t('lb_all')}</button>
         <button data-tab="friends">${t('lb_friends')}</button>
@@ -194,7 +266,7 @@ const methods = {
     const token = ++st.token;
     const tab = st.tab;
     st.content.closest('.lb').querySelectorAll('.lb-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
-    const board = tab === 'month' ? monthBoard() : 'all';
+    const board = tab === 'day' ? dayBoard(dailyKey()) : tab === 'month' ? monthBoard() : 'all';
     const cached = tab === 'friends' ? leaderboard.cached('friends:' + progress.owner) : leaderboard.cached(board);
     if (tab === 'friends' && !leaderboard.canWrite) {
       st.content.innerHTML = this._lbGuest(t('fr_signin'));
@@ -315,6 +387,7 @@ const methods = {
       btn.disabled = true;
       try {
         const name = await leaderboard.addFriend(input.value);
+        progress.stat('friends', 1);
         audio.reward();
         haptics.success();
         this.toast(t('fr_added', { name: esc(name) }), 'check');

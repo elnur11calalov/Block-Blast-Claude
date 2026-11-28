@@ -29,6 +29,18 @@ export function safePhoto(url) {
   return typeof url === 'string' && /^https:\/\/[^\s"'<>()\\]+$/.test(url) && url.length <= 512 ? url : '';
 }
 
+// Gündəlik liderbord açarı: "d-YYYY-MM-DD" (UTC)
+export function dayBoard(key) {
+  return 'd-' + key;
+}
+
+// Növbədəki nəticə hələ yazıla bilərmi? (qaydalar: hər zaman, bu ay, bu gün və ya dünən — UTC)
+export function boardWritable(board, now = new Date()) {
+  if (board === 'all' || board === monthBoard(now)) return true;
+  const day = (d) => `d-${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+  return board === day(now) || board === day(new Date(now.getTime() - 86400000));
+}
+
 // Firestore qaydaları ilə eyni yoxlama (rədd ediləcək yazmanı göndərməyək)
 export const SCORE_PER_MOVE = 2500;
 export const SCORE_SLACK = 5000;

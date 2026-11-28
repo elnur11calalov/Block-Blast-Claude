@@ -315,6 +315,19 @@ async function scenarioLeaderboard(b) {
   top = await LA('top', 'all');
   check(top.rows[0].score === 5000, 'A: ağlabatan olmayan xal göndərilmədi');
 
+  // Gündəlik çağırış: nəticə yalnız bugünkü gündəlik liderborda düşür
+  await A.evaluate(() => { const g = window.__prizma.game; g.newGame('daily'); Object.assign(g, { score: 3200, moves: 50, linesGame: 30, playTime: 90, startedAt: Date.now() - 100000 }); g._finishGame(); });
+  await A.waitForTimeout(2500);
+  const dkey = await A.evaluate(async () => 'd-' + (await import('./js/generator.js')).dailyKey());
+  const dtop = await LA('top', dkey);
+  check(dtop.rows.length === 1 && dtop.rows[0].score === 3200 && dtop.me && dtop.me.rank === 1, 'A: gündəlik çağırış nəticəsi bugünkü liderborda düşdü');
+  top = await LA('top', 'all');
+  check(top.rows[0].score === 5000, 'A: gündəlik nəticə "hər zaman" liderbordunu dəyişmədi');
+  const dstate = await A.evaluate(async () => { const { progress } = window.__prizma; const k = (await import('./js/generator.js')).dailyKey(); return { best: progress.dailyBest(k), played: progress.dailyPlayed(k), au: [...progress.m.view().au] }; });
+  check(dstate.best === 3200 && dstate.played && dstate.au.includes('daily_1'), `A: bugünkü rekord, gün qeydi və "Gündəlik qəhrəman I" uğuru (${dstate.au.join(',')})`);
+  await A.evaluate(() => { while (window.__prizma.ui.hasModal()) window.__prizma.ui.closeModal(); });
+  check(await waitSynced(A), 'A: gündəlik və uğur məlumatı buluda sinxronlaşdı');
+
   // Qonaq: liderbordu görür, yaza bilmir, giriş təklifi görünür
   const G = await deviceWithPlugin(b, 'LG', `signInWithGoogle: async () => { throw { message: 'cancelled' }; }`);
   await G.evaluate(() => window.__prizma.ui.openLeaderboard('all'));
@@ -359,6 +372,8 @@ async function scenarioLeaderboard(b) {
   await A.evaluate(async () => { const m = await import('./js/services/cloud-sync.js'); await m.cloud.deleteAccount(); });
   top = await LB('top', 'all');
   check(!top.rows.some((r) => r.name.startsWith('Aysel')), 'A silindi: hər zaman liderbordundan çıxdı');
+  const dtop2 = await LB('top', dkey);
+  check(dtop2.rows.length === 0, 'A silindi: gündəlik liderborddan da çıxdı');
   fb = await LB('friendsBoard');
   check(fb.rows.length === 1 && fb.rows[0].name === 'Bəhruz', 'A silindi: B-nin dostlar siyahısında görünmür');
   const codeGone = await B.evaluate(async (c) => { try { const m = await import('./js/services/leaderboard.js'); await m.leaderboard.addFriend(c); return 'ok'; } catch (e) { return e.kind; } }, codeA);

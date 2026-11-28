@@ -1,7 +1,7 @@
 // Oyun nəzarətçisi: vəziyyət, giriş (toxunuş), xal, effektlər, yaddaşa yazma, render dövrü
 import { GRID, SHAPE_BY_ID, SHAPES, COMBO_LIFE, lineScore, comboMultiplier, PERFECT_BONUS, SAVE_KEY } from './config.js';
 import { Board } from './board.js';
-import { PieceGenerator } from './generator.js';
+import { PieceGenerator, SequenceGenerator, dailyKey, dailySeed } from './generator.js';
 import { Renderer, ease } from './renderer.js';
 import { P_BEAD, P_SPARK, P_SHARD, P_STAR, P_CONFETTI } from './particles.js';
 import { audio } from './audio.js';
@@ -13,6 +13,9 @@ import { rewards } from './services/rewards.js';
 import { leaderboard } from './services/leaderboard.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
+const DAILY_SAVE_KEY = 'prizma.save.daily.v1';
+const DAILY_BONUS = 60;
+const DAILY_BONUS_XP = 100;
 
 export class Game {
   constructor(canvas, ui) {
@@ -21,6 +24,7 @@ export class Game {
     this.renderer = new Renderer(canvas);
     this.board = new Board();
     this.gen = new PieceGenerator();
+    this.mode = 'classic';
     this.tray = [null, null, null];
     this.state = 'menu';
     this.score = 0;
@@ -227,13 +231,35 @@ export class Game {
   }
 
   // ─── Oyun axını ───
-  hasSave() {
-    const s = storage.get(SAVE_KEY);
-    return !!(s && s.board && s.tray);
+  // Rejimlər: 'classic' (adaptiv generator) və 'daily' (hamı üçün eyni ardıcıllıq)
+  _saveKey(mode = this.mode) {
+    return mode === 'daily' ? DAILY_SAVE_KEY : SAVE_KEY;
   }
 
-  newGame() {
+  get isDaily() {
+    return this.mode === 'daily';
+  }
+
+  hasSave(mode = 'classic') {
+    const s = storage.get(this._saveKey(mode));
+    if (!s || !s.board || !s.tray) return false;
+    // gündəlik oyun yalnız həmin gün davam etdirilə bilər
+    return mode !== 'daily' || s.dailyKey === dailyKey();
+  }
+
+  // Bu rejimin rekordu (HUD və "yeni rekord" üçün)
+  modeBest() {
+    return this.isDaily ? progress.dailyBest(this.dailyKey) : progress.best;
+  }
+
+  newGame(mode = 'classic') {
     this._cancelTimers();
+    this.mode = mode;
+    if (mode === 'daily') {
+      this.dailyKey = dailyKey();
+      this.seq = new SequenceGenerator(dailySeed(this.dailyKey));
+      this.setIndex = 0;
+    }
     this.finished = false;
     this.board.reset();
     this.score = 0;
@@ -244,7 +270,7 @@ export class Game {
     this.revived = false;
     this.pendingCoins = 0;
     this.recordShown = false;
-    this.bestAtStart = progress.best;
+    this.bestAtStart = this.modeBest();
     this.gameCounted = false;
     this.xpScore = 0;
     this.undoSnap = null;
@@ -257,7 +283,7 @@ export class Game {
     this.playTime = 0;
     this._resetFx();
     this.state = 'play';
-    if (!progress.tutorialDone) this._setupTutorial();
+    if (!progress.tutorialDone && mode === 'classic') this._setupTutorial();
     else this._refill(true);
     this.ui.updateScore(0);
     this.ui.updateCombo(0, 0);
@@ -295,10 +321,16 @@ export class Game {
     this.ui.tutorial(true, from, to, L.boardY + L.cell * 6.8);
   }
 
-  resumeSaved() {
-    const s = storage.get(SAVE_KEY);
-    if (!s) return this.newGame();
+  resumeSaved(mode = 'classic') {
+    const s = storage.get(this._saveKey(mode));
+    if (!s || !this.hasSave(mode)) return this.newGame(mode);
     this._cancelTimers();
+    this.mode = mode;
+    if (mode === 'daily') {
+      this.dailyKey = s.dailyKey;
+      this.seq = new SequenceGenerator(dailySeed(this.dailyKey));
+      this.setIndex = s.setIndex || 0;
+    }
     this.finished = false;
     this.board.load(s.board);
     this.tray = (s.tray || []).map((p) => (p && SHAPE_BY_ID[p.id] ? { shape: SHAPE_BY_ID[p.id], color: p.color, used: !!p.used, fits: true } : null));
@@ -311,7 +343,7 @@ export class Game {
     this.revived = !!s.revived;
     this.pendingCoins = s.pendingCoins || 0;
     this.recordShown = !!s.recordShown;
-    this.bestAtStart = s.bestAtStart ?? progress.best;
+    this.bestAtStart = s.bestAtStart ?? this.modeBest();
     this.gameCounted = !!s.gameCounted;
     this.xpScore = s.xpScore || 0;
     this.startedAt = s.startedAt || Date.now();
@@ -332,15 +364,18 @@ export class Game {
     this._updateFits();
     this.ui.updateScore(this.score);
     this.ui.updateCombo(this.combo, this.comboLife);
-    this.ui.updateBest(Math.max(progress.best, this.score));
+    this.ui.updateBest(Math.max(this.modeBest(), this.score));
     this.kick();
     if (!this._anyFits()) this._triggerGameOver(300);
   }
 
   save() {
     if (this.state !== 'play') return;
-    storage.set(SAVE_KEY, {
+    storage.set(this._saveKey(), {
       v: 1,
+      mode: this.mode,
+      dailyKey: this.isDaily ? this.dailyKey : undefined,
+      setIndex: this.isDaily ? this.setIndex : undefined,
       board: this.board.serialize(),
       tray: this.tray.map((p) => (p ? { id: p.shape.id, color: p.color, used: p.used } : null)),
       score: this.score,
@@ -360,8 +395,8 @@ export class Game {
     });
   }
 
-  clearSave() {
-    storage.remove(SAVE_KEY);
+  clearSave(mode = this.mode) {
+    storage.remove(this._saveKey(mode));
   }
 
   _resetFx() {
@@ -382,7 +417,9 @@ export class Game {
   }
 
   _refill(initial = false, easy = false) {
-    const set = this.gen.generate(this.board.rows, { score: this.score, movesSinceClear: this.since, combo: this.combo }, easy);
+    const set = this.isDaily
+      ? this.seq.set(this.setIndex++)
+      : this.gen.generate(this.board.rows, { score: this.score, movesSinceClear: this.since, combo: this.combo }, easy);
     this.tray = set.map((p) => ({ shape: p.shape, color: p.color, used: false, fits: true }));
     const now = performance.now() + (initial ? 120 : 60);
     this.fx.trayAppear = [now, now + 70, now + 140];
@@ -738,7 +775,7 @@ export class Game {
         this.kick();
       }, 450);
     }
-    if (this.score > progress.best) this.ui.updateBest(this.score);
+    if (this.score > this.modeBest()) this.ui.updateBest(this.score);
 
     // Səbəti yenilə
     if (this.tray.every((q) => !q || q.used)) {
@@ -783,7 +820,14 @@ export class Game {
 
   _finishGame() {
     this.finished = true;
-    const isRecord = progress.setBest(this.score);
+    const isRecord = this.isDaily ? progress.setDailyBest(this.dailyKey, this.score) : progress.setBest(this.score);
+    // Gündəlik çağırış: günün ilk bitmiş oyunu üçün bonus
+    let dailyBonus = 0;
+    if (this.isDaily && progress.markDailyPlayed(this.dailyKey)) {
+      dailyBonus = DAILY_BONUS;
+      rewards.grant('daily_challenge', { coins: DAILY_BONUS });
+      progress.addXp(DAILY_BONUS_XP);
+    }
     // statistika
     if (!this.gameCounted) {
       this.gameCounted = true;
@@ -804,14 +848,17 @@ export class Game {
       this._confetti(120);
       this.kick();
     }
+    const best = this.modeBest();
     this.ui.showGameOver({
       score: this.score,
-      best: progress.best,
+      best,
       isRecord,
       earned,
-      canRevive: !this.revived,
+      daily: this.isDaily,
+      dailyBonus,
+      canRevive: !this.revived && !this.isDaily,
       reviveFree: progress.freeReviveAvailable(),
-      toRecord: !isRecord ? progress.best - this.score : 0,
+      toRecord: !isRecord ? best - this.score : 0,
     });
   }
 
@@ -874,13 +921,14 @@ export class Game {
     if (!this.score || !this.moves) return;
     const g = { start: this.startedAt || Date.now(), score: this.score, lines: this.linesGame || 0, duration: this.playTime || 0, moves: this.moves };
     progress.recordGame(g);
-    leaderboard.submitGame(g).catch(() => {});
+    leaderboard.submitGame(g, this.isDaily ? this.dailyKey : null).catch(() => {});
   }
 
   abandon() {
     // Oyunu yarımçıq bitir (yeni oyun / yenidən başla) — statistikaya düşsün
     if (this.score > 0 && !this.finished) {
-      progress.setBest(this.score);
+      if (this.isDaily) progress.setDailyBest(this.dailyKey, this.score);
+      else progress.setBest(this.score);
       if (!this.gameCounted) {
         progress.stat('games', 1);
         progress.missionEvent('games', 1);
@@ -896,8 +944,9 @@ export class Game {
   }
 
   // ─── Gücləndiricilər ───
+  // Gündəlik çağırışda gücləndiricilər yoxdur (hamı üçün bərabər şərait)
   canUndo() {
-    return this.state === 'play' && !!this.undoSnap;
+    return this.state === 'play' && !this.isDaily && !!this.undoSnap;
   }
 
   undo() {
@@ -929,7 +978,7 @@ export class Game {
   }
 
   refresh() {
-    if (this.state !== 'play') return false;
+    if (this.state !== 'play' || this.isDaily) return false;
     audio.whoosh();
     haptics.medium();
     this.undoSnap = null;
@@ -939,7 +988,7 @@ export class Game {
   }
 
   startBomb() {
-    if (this.state !== 'play') return false;
+    if (this.state !== 'play' || this.isDaily) return false;
     this.bombMode = true;
     this.bombTarget = null;
     this.ui.bombHint(true);
