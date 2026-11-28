@@ -174,7 +174,7 @@ test('temalar və səs paketləri: id unikal, qiymətlər, adlar 4 dildə', () =
   assert.equal(tids.size, THEMES.length);
   assert.ok(THEMES.length >= 14);
   for (const th of THEMES) {
-    assert.ok(['gem', 'bead', 'neon', 'candy', 'glass', 'pixel'].includes(th.style), th.id);
+    assert.ok(['gem', 'bead', 'neon', 'candy', 'glass', 'pixel', 'drop', 'stripe', 'jewel', 'leaf', 'magma', 'petal', 'ice', 'cosmic'].includes(th.style), th.id);
     assert.equal(th.colors.length, 7, th.id);
     for (const { id } of LANGS) assert.ok(STRINGS[id]['t_' + th.id], `${id}: t_${th.id}`);
   }

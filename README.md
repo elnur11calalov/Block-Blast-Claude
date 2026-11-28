@@ -26,7 +26,7 @@ Fiqurları taxtaya sürüşdür, sıraları və sütunları doldur — partlası
 - Parıltı, işıq şüaları, şok dalğaları, **sıçrayan muncuqlar**, qığılcımlar, ulduzlar, konfeti
 - Təmizlənmə dalğası fiqurun düşdüyü yerdən ətrafa yayılır
 - Ekran silkələnməsi (böyük partlayışlarda), xal sayğacının "sıçraması"
-- **14 tema / 6 blok üslubu:** daş, muncuq, neon, konfet, şüşə, piksel (bax: Mərhələ 4)
+- **14 tema / 14 blok üslubu — hər temanın öz bloku və palitrası:** daş, muncuq, neon, konfet, damcı (Okean), retro zolaq (Gün batımı), cəvahir (Kral), yarpaq (Meşə), şüşə (Şimal işığı), piksel (Arkada), maqma (Vulkan), ləçək (Sakura), buz (Şaxta), kosmos (Qalaktika); `tests/themes.test.mjs` təkrarı qadağan edir
 
 ### Səs və titrəşim
 - Bütün səslər **real vaxtda sintez olunur** (Web Audio) — heç bir səs faylı yoxdur
@@ -81,7 +81,7 @@ Fiqurları taxtaya sürüşdür, sıraları və sütunları doldur — partlası
   yeni uğur açılanda yuxarıdan medal lövhəsi; kristal + XP mükafatı; cihazlar arasında sinxron
 
 ### Yeni məzmun (Mərhələ 4) — Kolleksiya: Temalar · Lövhə · Effekt · Səslər
-- **14 tema, 6 blok üslubu:** yeni — Meşə, Şimal işığı (şüşə), Arkada (piksel / 8-bit), Vulkan, Sakura,
+- **14 tema, 14 blok üslubu:** yeni — Meşə, Şimal işığı (şüşə), Arkada (piksel / 8-bit), Vulkan, Sakura,
   Buz (şüşə), Qalaktika (neon); kristalla açılır, hesaba sinxronlaşır
 - **Canlı atmosfer:** hər temanın fonunda öz animasiyası — qar, sakura ləçəkləri, közlər, atəşböcəkləri,
   aurora lentləri, neon üfüq şəbəkəsi, piksellər, qabarcıqlar, qızıl toz, axan ulduzlar (yalnız GPU

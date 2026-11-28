@@ -289,7 +289,417 @@ function drawPixel(ctx, x, y, s, c) {
   ctx.fillRect(X + p * 1.6, Y + p * 2.6, p, p);
 }
 
-const STYLE_FN = { gem: drawGem, bead: drawBead, neon: drawNeon, candy: drawCandy, glass: drawGlass, pixel: drawPixel };
+// ─── Hər temanın öz bloku (eyni görünən tema olmasın) ───
+// Ümumi köməkçi: blokun daxili sahəsi (kənardan azca içəri)
+const inner = (x, y, s, k = 0.035) => {
+  const ins = s * k;
+  return [x + ins, y + ins, s - ins * 2];
+};
+
+// Okean: su damcısı — şəffaf dərinlik, sınma işığı, dalğa əks-işığı
+function drawDrop(ctx, x, y, s, c) {
+  const [X, Y, w] = inner(x, y, s, 0.04);
+  const r = w * 0.4;
+  let g = ctx.createRadialGradient(X + w * 0.35, Y + w * 0.3, w * 0.04, X + w * 0.5, Y + w * 0.55, w * 0.78);
+  g.addColorStop(0, mix(c, 'w', 0.6));
+  g.addColorStop(0.45, mix(c, 'w', 0.05));
+  g.addColorStop(1, mix(c, 'k', 0.4));
+  rr(ctx, X, Y, w, w, r);
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.save();
+  rr(ctx, X, Y, w, w, r);
+  ctx.clip();
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+  ctx.lineWidth = s * 0.06;
+  ctx.beginPath();
+  ctx.arc(X + w * 0.5, Y + w * 0.5, w * 0.36, 0.12 * Math.PI, 0.62 * Math.PI);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.32)';
+  ctx.lineWidth = s * 0.035;
+  ctx.beginPath();
+  ctx.moveTo(X + w * 0.14, Y + w * 0.6);
+  ctx.bezierCurveTo(X + w * 0.36, Y + w * 0.47, X + w * 0.56, Y + w * 0.72, X + w * 0.86, Y + w * 0.58);
+  ctx.stroke();
+  ctx.restore();
+  rr(ctx, X + 0.5, Y + 0.5, w - 1, w - 1, r);
+  ctx.strokeStyle = mix(c, 'w', 0.55);
+  ctx.lineWidth = Math.max(1, s * 0.035);
+  ctx.stroke();
+  ctx.save();
+  ctx.translate(X + w * 0.32, Y + w * 0.27);
+  ctx.rotate(-0.7);
+  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  ctx.beginPath();
+  ctx.ellipse(0, 0, w * 0.17, w * 0.075, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+  ctx.fillStyle = 'rgba(255,255,255,0.9)';
+  ctx.beginPath();
+  ctx.arc(X + w * 0.58, Y + w * 0.2, s * 0.03, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+// Gün batımı: retro günəş — yuxarı parlaq, aşağıda genişlənən zolaqlar
+function drawStripe(ctx, x, y, s, c) {
+  const [X, Y, w] = inner(x, y, s);
+  const r = w * 0.17;
+  let g = ctx.createLinearGradient(0, Y, 0, Y + w);
+  g.addColorStop(0, mix(c, '#fff2a8', 0.55));
+  g.addColorStop(0.55, c);
+  g.addColorStop(1, mix(c, 'k', 0.3));
+  rr(ctx, X, Y, w, w, r);
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.save();
+  rr(ctx, X, Y, w, w, r);
+  ctx.clip();
+  ctx.fillStyle = mixA(c, '#1a0626', 0.65, 0.6);
+  const ys = [0.55, 0.67, 0.78, 0.885];
+  const hs = [0.035, 0.05, 0.065, 0.08];
+  ys.forEach((t, i) => ctx.fillRect(X, Y + w * t, w, w * hs[i]));
+  g = ctx.createLinearGradient(0, Y, 0, Y + w * 0.42);
+  g.addColorStop(0, 'rgba(255,255,255,0.55)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(X, Y, w, w * 0.42);
+  ctx.restore();
+  rr(ctx, X + 0.5, Y + 0.5, w - 1, w - 1, r);
+  ctx.strokeStyle = 'rgba(255,255,255,0.38)';
+  ctx.lineWidth = Math.max(1, s * 0.03);
+  ctx.stroke();
+}
+
+// Kral: qızıl çərçivədə kəsilmiş qiymətli daş (fasetlər + ulduz parıltısı)
+function drawJewel(ctx, x, y, s, c) {
+  const [X, Y, w] = inner(x, y, s, 0.02);
+  let g = ctx.createLinearGradient(X, Y, X + w, Y + w);
+  g.addColorStop(0, '#fff3b8');
+  g.addColorStop(0.35, '#e0ad36');
+  g.addColorStop(0.7, '#8f5f0c');
+  g.addColorStop(1, '#f1cd68');
+  rr(ctx, X, Y, w, w, w * 0.14);
+  ctx.fillStyle = g;
+  ctx.fill();
+  const b = w * 0.13;
+  const ix = X + b;
+  const iy = Y + b;
+  const iw = w - b * 2;
+  const t = iw * 0.27;
+  const P = [[ix, iy], [ix + iw, iy], [ix + iw, iy + iw], [ix, iy + iw]];
+  const T = [[ix + t, iy + t], [ix + iw - t, iy + t], [ix + iw - t, iy + iw - t], [ix + t, iy + iw - t]];
+  const shades = [mix(c, 'w', 0.45), mix(c, 'k', 0.12), mix(c, 'k', 0.45), mix(c, 'w', 0.15)];
+  for (let k = 0; k < 4; k++) {
+    const a = P[k];
+    const b2 = P[(k + 1) % 4];
+    ctx.beginPath();
+    ctx.moveTo(a[0], a[1]);
+    ctx.lineTo(b2[0], b2[1]);
+    ctx.lineTo(T[(k + 1) % 4][0], T[(k + 1) % 4][1]);
+    ctx.lineTo(T[k][0], T[k][1]);
+    ctx.closePath();
+    ctx.fillStyle = shades[k];
+    ctx.fill();
+  }
+  g = ctx.createLinearGradient(T[0][0], T[0][1], T[2][0], T[2][1]);
+  g.addColorStop(0, mix(c, 'w', 0.35));
+  g.addColorStop(1, c);
+  ctx.beginPath();
+  T.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
+  ctx.closePath();
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+  ctx.lineWidth = Math.max(0.8, s * 0.015);
+  for (let k = 0; k < 4; k++) {
+    ctx.beginPath();
+    ctx.moveTo(P[k][0], P[k][1]);
+    ctx.lineTo(T[k][0], T[k][1]);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(70,40,0,0.6)';
+  ctx.lineWidth = Math.max(1, s * 0.022);
+  ctx.strokeRect(ix, iy, iw, iw);
+  const sx = T[0][0] + iw * 0.05;
+  const sy = T[0][1] + iw * 0.05;
+  const sr = s * 0.12;
+  ctx.fillStyle = 'rgba(255,255,255,0.95)';
+  ctx.beginPath();
+  ctx.moveTo(sx, sy - sr);
+  ctx.quadraticCurveTo(sx, sy, sx + sr, sy);
+  ctx.quadraticCurveTo(sx, sy, sx, sy + sr);
+  ctx.quadraticCurveTo(sx, sy, sx - sr, sy);
+  ctx.quadraticCurveTo(sx, sy, sx, sy - sr);
+  ctx.fill();
+}
+
+// Meşə: yumşaq daş üzərində qabarıq yarpaq naxışı (damarlarla)
+function drawLeaf(ctx, x, y, s, c) {
+  const [X, Y, w] = inner(x, y, s);
+  const r = w * 0.3;
+  let g = ctx.createLinearGradient(0, Y, 0, Y + w);
+  g.addColorStop(0, mix(c, 'w', 0.18));
+  g.addColorStop(1, mix(c, 'k', 0.32));
+  rr(ctx, X, Y, w, w, r);
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.save();
+  ctx.translate(X + w / 2, Y + w / 2);
+  ctx.rotate(-Math.PI / 4);
+  const L = w * 0.37;
+  const H = w * 0.2;
+  ctx.beginPath();
+  ctx.moveTo(-L, 0);
+  ctx.quadraticCurveTo(0, -H * 1.6, L, 0);
+  ctx.quadraticCurveTo(0, H * 1.6, -L, 0);
+  ctx.fillStyle = mix(c, 'w', 0.32);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(-L, 0);
+  ctx.quadraticCurveTo(0, H * 1.6, L, 0);
+  ctx.fillStyle = mix(c, 'w', 0.12);
+  ctx.fill();
+  ctx.strokeStyle = mix(c, 'k', 0.3);
+  ctx.lineCap = 'round';
+  ctx.lineWidth = Math.max(0.8, s * 0.026);
+  ctx.beginPath();
+  ctx.moveTo(-L * 0.9, 0);
+  ctx.lineTo(L * 0.82, 0);
+  ctx.stroke();
+  ctx.lineWidth = Math.max(0.6, s * 0.017);
+  for (const k of [-0.45, -0.05, 0.35]) {
+    ctx.beginPath();
+    ctx.moveTo(k * L, 0);
+    ctx.lineTo(k * L + L * 0.24, -H * 0.75);
+    ctx.moveTo(k * L, 0);
+    ctx.lineTo(k * L + L * 0.24, H * 0.75);
+    ctx.stroke();
+  }
+  ctx.restore();
+  ctx.save();
+  rr(ctx, X, Y, w, w, r);
+  ctx.clip();
+  g = ctx.createLinearGradient(0, Y, 0, Y + w * 0.4);
+  g.addColorStop(0, 'rgba(255,255,255,0.32)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(X, Y, w, w * 0.4);
+  ctx.restore();
+  rr(ctx, X + 0.5, Y + 0.5, w - 1, w - 1, r);
+  ctx.strokeStyle = mix(c, 'k', 0.4);
+  ctx.lineWidth = Math.max(1, s * 0.03);
+  ctx.stroke();
+}
+
+// Lava: tünd vulkan daşı lövhələri, aralarındakı çatlardan rəngli işıq
+const MAGMA_PLATES = [
+  [[-0.05, -0.05], [0.52, -0.05], [0.47, 0.28], [0.1, 0.4], [-0.05, 0.36]],
+  [[0.58, -0.05], [1.05, -0.05], [1.05, 0.42], [0.63, 0.47], [0.53, 0.32]],
+  [[-0.05, 0.43], [0.13, 0.46], [0.47, 0.35], [0.55, 0.53], [0.4, 1.05], [-0.05, 1.05]],
+  [[0.6, 0.54], [1.05, 0.49], [1.05, 1.05], [0.46, 1.05]],
+];
+function drawMagma(ctx, x, y, s, c) {
+  const [X, Y, w] = inner(x, y, s, 0.03);
+  const r = w * 0.13;
+  let g = ctx.createRadialGradient(X + w / 2, Y + w / 2, 0, X + w / 2, Y + w / 2, w * 0.7);
+  g.addColorStop(0, mix(c, '#fff3b0', 0.6));
+  g.addColorStop(1, c);
+  rr(ctx, X, Y, w, w, r);
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.save();
+  rr(ctx, X, Y, w, w, r);
+  ctx.clip();
+  g = ctx.createLinearGradient(0, Y, 0, Y + w);
+  g.addColorStop(0, mix(c, '#2a1612', 0.5));
+  g.addColorStop(1, mix(c, '#0c0605', 0.72));
+  for (const pl of MAGMA_PLATES) {
+    ctx.beginPath();
+    pl.forEach(([a, b], i) => (i ? ctx.lineTo(X + a * w, Y + b * w) : ctx.moveTo(X + a * w, Y + b * w)));
+    ctx.closePath();
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.strokeStyle = mix(c, '#fff3b0', 0.35);
+    ctx.lineWidth = Math.max(0.8, s * 0.028);
+    ctx.stroke();
+  }
+  // lövhələrin yuxarı kənarında zəif işıq
+  ctx.fillStyle = 'rgba(255,255,255,0.1)';
+  ctx.fillRect(X, Y, w, w * 0.12);
+  ctx.restore();
+  ctx.fillStyle = mix(c, '#fff3b0', 0.7);
+  ctx.beginPath();
+  ctx.arc(X + w * 0.22, Y + w * 0.2, s * 0.03, 0, Math.PI * 2);
+  ctx.fill();
+  rr(ctx, X + 0.5, Y + 0.5, w - 1, w - 1, r);
+  ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+  ctx.lineWidth = Math.max(1, s * 0.035);
+  ctx.stroke();
+}
+
+// Sakura: yumşaq pastel kafel, ortasında beşləçəkli çiçək
+function drawPetal(ctx, x, y, s, c) {
+  const [X, Y, w] = inner(x, y, s);
+  const r = w * 0.27;
+  let g = ctx.createLinearGradient(0, Y, 0, Y + w);
+  g.addColorStop(0, mix(c, 'w', 0.42));
+  g.addColorStop(1, mix(c, 'k', 0.05));
+  rr(ctx, X, Y, w, w, r);
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.save();
+  rr(ctx, X, Y, w, w, r);
+  ctx.clip();
+  ctx.fillStyle = mix(c, 'k', 0.16);
+  ctx.fillRect(X, Y + w * 0.84, w, w * 0.16);
+  ctx.restore();
+  const cx = X + w / 2;
+  const cy = Y + w * 0.5;
+  const pr = w * 0.17;
+  ctx.fillStyle = 'rgba(255,255,255,0.88)';
+  for (let k = 0; k < 5; k++) {
+    const a = -Math.PI / 2 + (k * 2 * Math.PI) / 5;
+    ctx.beginPath();
+    ctx.ellipse(cx + Math.cos(a) * pr, cy + Math.sin(a) * pr, pr * 0.62, pr * 0.46, a, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = mix(c, '#ffcf4a', 0.6);
+  ctx.beginPath();
+  ctx.arc(cx, cy, pr * 0.42, 0, Math.PI * 2);
+  ctx.fill();
+  rr(ctx, X + 0.5, Y + 0.5, w - 1, w - 1, r);
+  ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+  ctx.lineWidth = Math.max(1, s * 0.03);
+  ctx.stroke();
+}
+
+// Şaxta: buz kubu — açıq fasetlər, ağ çatlar, yuxarıda qar qatı
+function drawIce(ctx, x, y, s, c) {
+  const [X, Y, w] = inner(x, y, s);
+  const r = w * 0.1;
+  let g = ctx.createLinearGradient(X, Y, X + w, Y + w);
+  g.addColorStop(0, mix(c, 'w', 0.72));
+  g.addColorStop(0.5, mix(c, 'w', 0.32));
+  g.addColorStop(1, mix(c, 'k', 0.12));
+  rr(ctx, X, Y, w, w, r);
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.save();
+  rr(ctx, X, Y, w, w, r);
+  ctx.clip();
+  ctx.fillStyle = 'rgba(255,255,255,0.32)';
+  ctx.beginPath();
+  ctx.moveTo(X, Y);
+  ctx.lineTo(X + w * 0.62, Y);
+  ctx.lineTo(X, Y + w * 0.62);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = 'rgba(0,30,70,0.16)';
+  ctx.beginPath();
+  ctx.moveTo(X + w, Y + w * 0.38);
+  ctx.lineTo(X + w, Y + w);
+  ctx.lineTo(X + w * 0.38, Y + w);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+  ctx.lineWidth = Math.max(0.7, s * 0.02);
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(X + w * 0.64, Y + w * 0.16);
+  ctx.lineTo(X + w * 0.52, Y + w * 0.4);
+  ctx.lineTo(X + w * 0.72, Y + w * 0.56);
+  ctx.lineTo(X + w * 0.63, Y + w * 0.88);
+  ctx.moveTo(X + w * 0.52, Y + w * 0.4);
+  ctx.lineTo(X + w * 0.24, Y + w * 0.52);
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,0.96)';
+  ctx.beginPath();
+  ctx.moveTo(X, Y);
+  ctx.lineTo(X + w, Y);
+  ctx.lineTo(X + w, Y + w * 0.1);
+  ctx.bezierCurveTo(X + w * 0.82, Y + w * 0.2, X + w * 0.7, Y + w * 0.08, X + w * 0.55, Y + w * 0.15);
+  ctx.bezierCurveTo(X + w * 0.4, Y + w * 0.22, X + w * 0.28, Y + w * 0.1, X + w * 0.14, Y + w * 0.17);
+  ctx.bezierCurveTo(X + w * 0.07, Y + w * 0.2, X, Y + w * 0.15, X, Y + w * 0.13);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+  rr(ctx, X + 0.75, Y + 0.75, w - 1.5, w - 1.5, r);
+  ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+  ctx.lineWidth = Math.max(1.1, s * 0.04);
+  ctx.stroke();
+}
+
+// Qalaktika: tünd dumanlıq, rəngli bulud, ulduzlar, parlaq kənar
+const COSMIC_STARS = [[0.22, 0.26, 0.032], [0.74, 0.2, 0.024], [0.62, 0.64, 0.028], [0.3, 0.76, 0.02], [0.82, 0.8, 0.02], [0.86, 0.46, 0.016]];
+function drawCosmic(ctx, x, y, s, c) {
+  const [X, Y, w] = inner(x, y, s, 0.04);
+  const r = w * 0.22;
+  rr(ctx, X, Y, w, w, r);
+  ctx.fillStyle = mix(c, '#05021a', 0.8);
+  ctx.fill();
+  ctx.save();
+  rr(ctx, X, Y, w, w, r);
+  ctx.clip();
+  let g = ctx.createRadialGradient(X + w * 0.38, Y + w * 0.42, 0, X + w * 0.38, Y + w * 0.42, w * 0.62);
+  g.addColorStop(0, rgba(c, 0.95));
+  g.addColorStop(0.5, rgba(c, 0.35));
+  g.addColorStop(1, rgba(c, 0));
+  ctx.fillStyle = g;
+  ctx.fillRect(X, Y, w, w);
+  g = ctx.createRadialGradient(X + w * 0.72, Y + w * 0.7, 0, X + w * 0.72, Y + w * 0.7, w * 0.4);
+  g.addColorStop(0, mixA(c, '#ffffff', 0.35, 0.55));
+  g.addColorStop(1, rgba(c, 0));
+  ctx.fillStyle = g;
+  ctx.fillRect(X, Y, w, w);
+  ctx.strokeStyle = mixA(c, '#ffffff', 0.5, 0.45);
+  ctx.lineWidth = Math.max(0.8, s * 0.03);
+  ctx.beginPath();
+  ctx.ellipse(X + w * 0.48, Y + w * 0.52, w * 0.36, w * 0.12, -0.5, 0.3, Math.PI * 1.3);
+  ctx.stroke();
+  ctx.fillStyle = '#fff';
+  for (const [a, b, rad] of COSMIC_STARS) {
+    ctx.beginPath();
+    ctx.arc(X + a * w, Y + b * w, s * rad, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const sx = X + w * 0.42;
+  const sy = Y + w * 0.4;
+  const sr = s * 0.1;
+  ctx.beginPath();
+  ctx.moveTo(sx, sy - sr);
+  ctx.quadraticCurveTo(sx, sy, sx + sr, sy);
+  ctx.quadraticCurveTo(sx, sy, sx, sy + sr);
+  ctx.quadraticCurveTo(sx, sy, sx - sr, sy);
+  ctx.quadraticCurveTo(sx, sy, sx, sy - sr);
+  ctx.fill();
+  ctx.restore();
+  rr(ctx, X + 0.75, Y + 0.75, w - 1.5, w - 1.5, r);
+  ctx.strokeStyle = c;
+  ctx.lineWidth = Math.max(1.2, s * 0.05);
+  ctx.stroke();
+  rr(ctx, X + s * 0.05, Y + s * 0.05, w - s * 0.1, w - s * 0.1, r * 0.8);
+  ctx.strokeStyle = mixA(c, '#ffffff', 0.6, 0.5);
+  ctx.lineWidth = Math.max(0.6, s * 0.015);
+  ctx.stroke();
+}
+
+export const STYLE_FN = {
+  gem: drawGem,
+  bead: drawBead,
+  neon: drawNeon,
+  candy: drawCandy,
+  glass: drawGlass,
+  pixel: drawPixel,
+  drop: drawDrop,
+  stripe: drawStripe,
+  jewel: drawJewel,
+  leaf: drawLeaf,
+  magma: drawMagma,
+  petal: drawPetal,
+  ice: drawIce,
+  cosmic: drawCosmic,
+};
 
 // Mərhələ 4 effektlərinin hissəcik spritları
 function drawParticleExtra(ctx, type, S, col) {
@@ -922,7 +1332,7 @@ export class Renderer {
     ctx.scale(d, d);
     let style = this.theme.style;
     if (ci === WHITE) style = style === 'bead' ? 'bead' : 'gem';
-    STYLE_FN[style](ctx, pad, pad, s, this.colorOf(ci));
+    (STYLE_FN[style] || drawGem)(ctx, pad, pad, s, this.colorOf(ci));
     sp = { img: c, pad };
     this.cache.set(key, sp);
     return sp;
@@ -1018,7 +1428,7 @@ export class Renderer {
       const s = S * 0.8;
       const style = this.theme.style;
       ctx.scale(1, 1);
-      STYLE_FN[style === 'bead' ? 'gem' : style](ctx, (S - s) / 2, (S - s) / 2, s, col);
+      (STYLE_FN[style === 'bead' ? 'gem' : style] || drawGem)(ctx, (S - s) / 2, (S - s) / 2, s, col);
     } else if (type === P_CONFETTI) {
       ctx.fillStyle = col;
       rr(ctx, S * 0.2, S * 0.32, S * 0.6, S * 0.36, S * 0.06);
@@ -1693,7 +2103,7 @@ export function drawThemePreview(canvas, theme) {
   ctx.fill();
   const pattern = ['11.33', '.1233', '45556'];
   const map = { 1: 0, 2: 1, 3: 2, 4: 3, 5: 4, 6: 6 };
-  const fn = STYLE_FN[theme.style];
+  const fn = STYLE_FN[theme.style] || drawGem;
   for (let y = 0; y < 3; y++) {
     for (let x = 0; x < 5; x++) {
       const ch = pattern[y][x];
