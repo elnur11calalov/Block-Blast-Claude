@@ -5045,3 +5045,46 @@ svg {
     font-size: 11px;
   }
 }
+
+/* ───────── Reklam düymələri (yalnız mobil tətbiqdə görünür) ───────── */
+.btn.ad {
+  background: linear-gradient(180deg, #6fa8ff, #4a5cff);
+  box-shadow: 0 5px 0 #2a33a8, 0 10px 24px rgba(80, 110, 255, 0.35), inset 0 2px 0 rgba(255, 255, 255, 0.4);
+  text-shadow: 0 2px 0 rgba(10, 20, 90, 0.35);
+  animation: none;
+}
+.btn.secondary.ad {
+  height: 50px;
+  font-size: 16px;
+}
+.ad-wait .btn.ad,
+.ad-wait .go-x2 {
+  opacity: 0.6;
+  pointer-events: none;
+}
+.go-earned .go-x2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 8px;
+  padding: 4px 10px 4px 7px;
+  border-radius: 12px;
+  color: #fff;
+  font-weight: 1000;
+  background: linear-gradient(180deg, #6fa8ff, #4a5cff);
+  box-shadow: 0 3px 0 #2a33a8;
+  animation: breathe 1.6s ease-in-out infinite;
+}
+.go-x2 svg {
+  width: 18px;
+  height: 18px;
+}
+.privacy-link {
+  display: block;
+  margin: 12px auto 0;
+  font-size: 13px;
+  font-weight: 800;
+  color: rgba(200, 220, 255, 0.85);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

@@ -228,3 +228,18 @@ tests/                  ← məntiq testləri (npm test), tests/rules — emulya
 | Seriya vurğusu | x1 → x1.5 → x2 → x2.5 … → x5 (ən çox) |
 
 Şrift: [Nunito](https://github.com/googlefonts/nunito) (SIL Open Font License).
+
+## Mərhələ 5 — Google Play və reklam
+
+Ətraflı bələdçi: **[docs/PLAY_STORE.md](docs/PLAY_STORE.md)** (Play Console, Data safety cavabları,
+AdMob addımları, 4 dildə mağaza mətnləri).
+
+- **Reklam (yalnız mobil tətbiq, AdMob):** `www/js/services/ads.js` + `www/js/ads-config.js` (hazırda TEST ID-ləri).
+  Mükafatlı reklam — oyunçunun seçimi: oyun sonunda "davam et" və "x2 kristal", gündəlik hədiyyə x2,
+  Səyahətdə +5 gediş, pulsuz gücləndirici. Tam ekran reklam yalnız oyunlar arası və nadir
+  (ilk 5 oyunda yox, hər 3 oyundan biri, ən azı 3 dəq ara). Avropa üçün Google UMP razılığı.
+  Vebdə reklam yoxdur.
+- **Məxfilik siyasəti / hesabın silinməsi:** `www/privacy.html`, `www/delete-account.html` (4 dil;
+  `python3 tools/gen-legal.py www` yaradır).
+- **AAB:** CI imza açarı ilə `bundleRelease` yığır (artefakt `prizma-aab-play`); versionName — `config.js`
+  VERSION, versionCode — 100 + yığma nömrəsi.

@@ -12,8 +12,10 @@ android {
         applicationId "az.prizma.blockpuzzle"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        // Versiya CI-dan gəlir: versionCode — hər yığmada artan nömrə (Play hər yükləmədə daha böyüyünü
+        // tələb edir), versionName — www/js/config.js-dəki VERSION. Lokal yığmada 1 / "dev".
+        versionCode((System.getenv('PRIZMA_VERSION_CODE') ?: '1') as int)
+        versionName(System.getenv('PRIZMA_VERSION_NAME') ?: 'dev')
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

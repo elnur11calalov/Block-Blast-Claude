@@ -374,8 +374,8 @@ const methods = {
       ${this._advChestsReady() ? `<div class="aw-world">${ACH_ICON.weekly}<span>${t('chestReady')}</span></div>` : ''}
     </div>`);
     const buttons = [];
-    if (n < TOTAL_LEVELS) buttons.push({ label: t('nextLevel'), cls: 'primary big', icon: 'play', onClick: () => (this.openLevelIntro(n + 1), false) });
-    buttons.push({ label: t('map'), cls: n < TOTAL_LEVELS ? 'secondary' : 'primary big', icon: 'flag', onClick: () => (this.handlers.advMap(), true) });
+    if (n < TOTAL_LEVELS) buttons.push({ label: t('nextLevel'), cls: 'primary big', icon: 'play', onClick: () => (this.betweenGames(() => this.openLevelIntro(n + 1)), false) });
+    buttons.push({ label: t('map'), cls: n < TOTAL_LEVELS ? 'secondary' : 'primary big', icon: 'flag', onClick: () => (this.betweenGames(() => this.handlers.advMap()), true) });
     this.modal({ title: t('advComplete'), body, cls: 'aw-modal gameover record', buttons, dismissable: false });
     // ulduzlar bir-bir səslə
     for (let i = 1; i <= stars; i++) setTimeout(() => audio.coin(), 350 * i + 150);
@@ -396,7 +396,7 @@ const methods = {
         .join('')}</div>
     </div>`);
     const rescueLabel = { moves: t('advPlusMoves', { n: EXTRA_MOVES }), jam: t('advNewPieces'), bomb: t('advDefuse') }[reason];
-    this.modal({
+    const fwrap = this.modal({
       title: t('advFail_' + reason),
       body,
       cls: 'af-modal gameover',
@@ -416,6 +416,22 @@ const methods = {
             return g.advRescue();
           },
         },
+        ...(!g.advAdUsed && rewards.ads.isAvailable('adv_rescue')
+          ? [
+              {
+                label: t('adRescue', { what: rescueLabel }),
+                cls: 'revive ad',
+                icon: 'ad',
+                onClick: () => {
+                  this._watchAd('adv_rescue', () => {
+                    this.closeModal(fwrap);
+                    g.advRescue(true);
+                  });
+                  return false;
+                },
+              },
+            ]
+          : []),
         { label: t('retry'), cls: 'primary', icon: 'restart', onClick: () => (g.advGiveUp(), this.handlers.playAdv(level.n, false), true) },
         { label: t('map'), cls: 'ghost', icon: 'flag', onClick: () => (g.advGiveUp(), this.handlers.advMap(), true) },
       ],

@@ -11,8 +11,8 @@
 //   • ads.show(PLACEMENT.DAILY_DOUBLE)    — gündəlik hədiyyəni 2x et
 //   • ads.show(PLACEMENT.FREE_BOOSTER)    — gücləndirici bitəndə pulsuz 1 ədəd
 //   • store.purchase(PRODUCT.*)           — kristal paketləri, reklamsız rejim
-//  Hazırda reklam və mağaza QURULMAYIB: isAvailable() həmişə false qaytarır,
-//  ona görə UI bu düymələri göstərmir.
+//  Reklam: mobil tətbiqdə services/ads.js (AdMob) qoşulur; vebdə noAds — düymələr görünmür.
+//  Mağaza (tətbiqdaxili alış) hələ QURULMAYIB.
 // ─────────────────────────────────────────────────────────────
 import { progress } from '../progress.js';
 import { BOOSTERS, REVIVE_PRICE } from '../config.js';
@@ -22,6 +22,7 @@ export const PLACEMENT = Object.freeze({
   GAMEOVER_DOUBLE: 'gameover_double',
   DAILY_DOUBLE: 'daily_double',
   FREE_BOOSTER: 'free_booster',
+  ADV_RESCUE: 'adv_rescue',
 });
 
 export const PRODUCT = Object.freeze({
@@ -42,11 +43,19 @@ function emit(evt) {
   }
 }
 
-// Mükafatlı reklam adapteri (gələcəkdə AdMob plagini ilə əvəz olunacaq)
+// Reklamsız adapter (veb versiya): reklam düymələri görünmür. Mobil tətbiqdə main.js
+// services/ads.js-dəki AdMob adapterini qoşur (eyni interfeys).
 const noAds = {
+  init: async () => {},
+  onChange: () => () => {},
   isAvailable: () => false,
+  isLoaded: () => false,
   // Promise<{ rewarded: boolean, reason?: string }>
   show: async () => ({ rewarded: false, reason: 'unavailable' }),
+  gameFinished: () => {},
+  maybeInterstitial: async () => false,
+  privacyRequired: () => false,
+  showPrivacyOptions: async () => {},
 };
 
 // Tətbiqdaxili alış adapteri (gələcəkdə Google Play Billing / StoreKit)
@@ -146,6 +155,17 @@ export const rewards = {
 
   buyTheme(id) {
     return progress.buyTheme(id);
+  },
+
+  // Reklama baxıb mükafat almaq: reklam tam baxılıbsa onGranted() çağırılır.
+  // Promise<{ rewarded, reason }>
+  async watchAd(placement, onGranted) {
+    const r = await this.ads.show(placement);
+    if (r && r.rewarded) {
+      emit({ type: 'ad', placement });
+      if (onGranted) onGranted();
+    }
+    return r || { rewarded: false, reason: 'unavailable' };
   },
 
   revivePrice: REVIVE_PRICE,

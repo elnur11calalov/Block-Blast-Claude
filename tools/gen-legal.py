@@ -1,0 +1,129 @@
+# Hüquqi səhifələri (məxfilik siyasəti, hesabın silinməsi) 4 dildə yaradır.
+# İstifadə: python3 tools/gen-legal.py www   (www/privacy.html və www/delete-account.html yazılır — əllə dəyişməyin)
+import html, pathlib, sys
+OUT = pathlib.Path(sys.argv[1])
+DATE = {'az': '28 noyabr 2026', 'en': 'November 28, 2026', 'tr': '28 Kasım 2026', 'ru': '28 ноября 2026'}
+APP = 'Prizma — Blok Bulmacası'
+
+PRIVACY = {
+'az': ('Məxfilik siyasəti', 'Qüvvəyə minmə tarixi', [
+ ('Ümumi', [f'Bu siyasət “{APP}” oyununa (Android tətbiqi və veb versiya) aiddir və hansı məlumatların toplandığını, necə istifadə olunduğunu və necə silinə biləcəyini izah edir.']),
+ ('Hesabsız (qonaq) oyun', ['Qonaq rejimində irəliləyişiniz (xallar, kristallar, ayarlar) yalnız cihazınızda saxlanılır və bizə göndərilmir.']),
+ ('Google ilə giriş (könüllü)', ['Daxil olsanız, Google Firebase Authentication vasitəsilə bu məlumatlar alınır: Google hesab identifikatoru, ad, e-poçt ünvanı və profil şəkli ünvanı.', 'Oyun irəliləyişiniz (kristallar, rekordlar, statistika, alınmış görünüşlər, tapşırıqlar, ayarlar) cihazlar arasında sinxron üçün Google Cloud Firestore-da saxlanılır.']),
+ ('Liderbord və dostlar', ['Liderborda düşəndə və ya dost kodu istifadə edəndə digər oyunçular sizin oyun adınızı, avatarınızı (və ya seçdiyiniz halda Google profil şəklinizi), səviyyənizi və xalınızı görə bilər. E-poçt ünvanınız heç vaxt göstərilmir.']),
+ ('Reklam (yalnız mobil tətbiq)', ['Tətbiq pulsuzdur və Google AdMob reklamları göstərir. AdMob reklam identifikatorunu, cihaz və tətbiq məlumatlarını, IP ünvanını (təxmini məkan) və reklamla qarşılıqlı əlaqəni istifadə edə bilər.', 'Avropa İqtisadi Zonası, Böyük Britaniya və İsveçrədə ilk açılışda Google-un razılıq pəncərəsi göstərilir; seçiminizi istənilən vaxt Ayarlar → “Məxfilik seçimləri”ndən dəyişə bilərsiniz.', 'Mükafatlı reklamlar həmişə könüllüdür: yalnız siz düyməni basanda göstərilir.', 'Ətraflı: <a href="https://policies.google.com/technologies/partner-sites">Google tərəfdaş saytlarında məlumatların istifadəsi</a>. Veb versiyada reklam yoxdur.']),
+ ('Məlumatlardan istifadə', ['Məlumatlar yalnız oyunu təmin etmək, irəliləyişi cihazlar arasında sinxronlaşdırmaq, liderbordu göstərmək və reklam göstərmək üçün istifadə olunur. Məlumatlarınızı satmırıq.']),
+ ('Üçüncü tərəf xidmətləri', ['Google Firebase (giriş və verilənlər bazası), Google AdMob (reklam), GitHub Pages (veb versiyanın yerləşdirilməsi — server sorğu jurnallarında IP ünvanı ola bilər). Bu xidmətlər öz məxfilik siyasətlərinə tabedir.']),
+ ('Saxlama və silmə', ['Hesab məlumatları siz hesabı silənə qədər saxlanılır.', 'Hesabı silmək: tətbiqdə Profil → “Hesabı sil”. Bu zaman Firebase hesabınız, buluddakı irəliləyişiniz, açıq profiliniz, dost kodunuz, dost siyahınız və bütün liderbord qeydləriniz silinir. Ətraflı: <a href="delete-account.html">Hesabın silinməsi</a>.', 'Qonaq rejimindəki məlumatlar tətbiqi silməklə və ya brauzer məlumatlarını təmizləməklə silinir.']),
+ ('Uşaqlar', ['Oyun 13 yaşdan aşağı uşaqlara yönəlməyib və biz bilərəkdən uşaqlardan şəxsi məlumat toplamırıq.']),
+ ('Təhlükəsizlik', ['Bütün əlaqə HTTPS ilə şifrələnir; buluddakı məlumatlara yalnız hesabın sahibi daxil ola bilər (Firestore təhlükəsizlik qaydaları).']),
+ ('Dəyişikliklər və əlaqə', ['Bu siyasət dəyişərsə, yenilənmiş versiya bu səhifədə dərc olunur.', 'Suallar üçün Google Play-dəki tətbiq səhifəsində göstərilən tərtibatçı e-poçtuna yazın.']),
+]),
+'en': ('Privacy Policy', 'Effective date', [
+ ('Overview', [f'This policy applies to the game “{APP}” (Android app and web version) and explains what data is collected, how it is used and how it can be deleted.']),
+ ('Playing without an account (guest)', ['In guest mode your progress (scores, gems, settings) is stored only on your device and is not sent to us.']),
+ ('Sign in with Google (optional)', ['If you sign in, the following is received via Google Firebase Authentication: your Google account identifier, name, email address and profile photo URL.', 'Your game progress (gems, records, statistics, purchased cosmetics, missions, settings) is stored in Google Cloud Firestore to sync it between devices.']),
+ ('Leaderboards and friends', ['When you appear on a leaderboard or use a friend code, other players can see your player name, avatar (or your Google profile photo if you choose it), level and score. Your email address is never shown.']),
+ ('Advertising (mobile app only)', ['The app is free and shows Google AdMob ads. AdMob may use the advertising ID, device and app information, IP address (approximate location) and interactions with ads.', 'In the European Economic Area, the UK and Switzerland, Google’s consent form is shown on first launch; you can change your choice at any time in Settings → “Privacy options”.', 'Rewarded ads are always optional: they are shown only when you tap the button.', 'More: <a href="https://policies.google.com/technologies/partner-sites">How Google uses information from partner sites</a>. The web version has no ads.']),
+ ('How data is used', ['Data is used only to provide the game, sync progress between devices, show leaderboards and show ads. We do not sell your data.']),
+ ('Third-party services', ['Google Firebase (sign-in and database), Google AdMob (ads), GitHub Pages (hosting of the web version — server request logs may include IP addresses). These services follow their own privacy policies.']),
+ ('Retention and deletion', ['Account data is kept until you delete your account.', 'To delete your account: in the app open Profile → “Delete account”. This deletes your Firebase account, cloud progress, public profile, friend code, friend list and all leaderboard entries. More: <a href="delete-account.html">Account deletion</a>.', 'Guest data is removed by uninstalling the app or clearing browser data.']),
+ ('Children', ['The game is not directed at children under 13 and we do not knowingly collect personal data from children.']),
+ ('Security', ['All connections are encrypted with HTTPS; cloud data can only be accessed by the account owner (Firestore security rules).']),
+ ('Changes and contact', ['If this policy changes, the updated version will be published on this page.', 'For questions, write to the developer email shown on the app’s Google Play page.']),
+]),
+'tr': ('Gizlilik Politikası', 'Yürürlük tarihi', [
+ ('Genel', [f'Bu politika “{APP}” oyununa (Android uygulaması ve web sürümü) uygulanır; hangi verilerin toplandığını, nasıl kullanıldığını ve nasıl silinebileceğini açıklar.']),
+ ('Hesapsız (misafir) oyun', ['Misafir modunda ilerlemeniz (puanlar, kristaller, ayarlar) yalnızca cihazınızda saklanır ve bize gönderilmez.']),
+ ('Google ile giriş (isteğe bağlı)', ['Giriş yaparsanız Google Firebase Authentication aracılığıyla şunlar alınır: Google hesap kimliği, ad, e-posta adresi ve profil fotoğrafı adresi.', 'Oyun ilerlemeniz (kristaller, rekorlar, istatistikler, satın alınan görünümler, görevler, ayarlar) cihazlar arası senkronizasyon için Google Cloud Firestore’da saklanır.']),
+ ('Lider tablosu ve arkadaşlar', ['Lider tablosuna girdiğinizde veya arkadaş kodu kullandığınızda diğer oyuncular oyuncu adınızı, avatarınızı (veya seçerseniz Google profil fotoğrafınızı), seviyenizi ve puanınızı görebilir. E-posta adresiniz asla gösterilmez.']),
+ ('Reklam (yalnızca mobil uygulama)', ['Uygulama ücretsizdir ve Google AdMob reklamları gösterir. AdMob reklam kimliğini, cihaz ve uygulama bilgilerini, IP adresini (yaklaşık konum) ve reklam etkileşimlerini kullanabilir.', 'Avrupa Ekonomik Alanı, Birleşik Krallık ve İsviçre’de ilk açılışta Google’ın onay formu gösterilir; seçiminizi istediğiniz zaman Ayarlar → “Gizlilik seçenekleri”nden değiştirebilirsiniz.', 'Ödüllü reklamlar her zaman isteğe bağlıdır: yalnızca düğmeye bastığınızda gösterilir.', 'Ayrıntılar: <a href="https://policies.google.com/technologies/partner-sites">Google’ın iş ortağı sitelerden gelen bilgileri kullanımı</a>. Web sürümünde reklam yoktur.']),
+ ('Verilerin kullanımı', ['Veriler yalnızca oyunu sunmak, ilerlemeyi cihazlar arasında senkronize etmek, lider tablosunu göstermek ve reklam göstermek için kullanılır. Verilerinizi satmıyoruz.']),
+ ('Üçüncü taraf hizmetler', ['Google Firebase (giriş ve veritabanı), Google AdMob (reklam), GitHub Pages (web sürümünün barındırılması — sunucu günlüklerinde IP adresi bulunabilir). Bu hizmetler kendi gizlilik politikalarına tabidir.']),
+ ('Saklama ve silme', ['Hesap verileri siz hesabı silene kadar saklanır.', 'Hesabı silmek için: uygulamada Profil → “Hesabı sil”. Bu işlem Firebase hesabınızı, buluttaki ilerlemenizi, herkese açık profilinizi, arkadaş kodunuzu, arkadaş listenizi ve tüm lider tablosu kayıtlarınızı siler. Ayrıntılar: <a href="delete-account.html">Hesap silme</a>.', 'Misafir verileri uygulamayı kaldırarak veya tarayıcı verilerini temizleyerek silinir.']),
+ ('Çocuklar', ['Oyun 13 yaşından küçük çocuklara yönelik değildir ve bilerek çocuklardan kişisel veri toplamıyoruz.']),
+ ('Güvenlik', ['Tüm bağlantılar HTTPS ile şifrelenir; buluttaki verilere yalnızca hesap sahibi erişebilir (Firestore güvenlik kuralları).']),
+ ('Değişiklikler ve iletişim', ['Bu politika değişirse güncel sürüm bu sayfada yayımlanır.', 'Sorularınız için uygulamanın Google Play sayfasında belirtilen geliştirici e-postasına yazın.']),
+]),
+'ru': ('Политика конфиденциальности', 'Дата вступления в силу', [
+ ('Общие положения', [f'Эта политика относится к игре «{APP}» (приложение для Android и веб-версия) и объясняет, какие данные собираются, как они используются и как их можно удалить.']),
+ ('Игра без аккаунта (гость)', ['В гостевом режиме ваш прогресс (очки, кристаллы, настройки) хранится только на вашем устройстве и нам не передаётся.']),
+ ('Вход через Google (по желанию)', ['При входе через Google Firebase Authentication передаются: идентификатор аккаунта Google, имя, адрес электронной почты и адрес фото профиля.', 'Игровой прогресс (кристаллы, рекорды, статистика, купленные оформления, задания, настройки) хранится в Google Cloud Firestore для синхронизации между устройствами.']),
+ ('Рейтинги и друзья', ['Когда вы попадаете в рейтинг или используете код друга, другие игроки видят ваше игровое имя, аватар (или фото профиля Google, если вы его выбрали), уровень и счёт. Адрес почты никогда не показывается.']),
+ ('Реклама (только мобильное приложение)', ['Приложение бесплатное и показывает рекламу Google AdMob. AdMob может использовать рекламный идентификатор, сведения об устройстве и приложении, IP-адрес (приблизительное местоположение) и взаимодействие с рекламой.', 'В Европейской экономической зоне, Великобритании и Швейцарии при первом запуске показывается форма согласия Google; изменить выбор можно в любой момент: Настройки → «Настройки конфиденциальности».', 'Реклама с наградой всегда добровольна: она показывается только по нажатию кнопки.', 'Подробнее: <a href="https://policies.google.com/technologies/partner-sites">Как Google использует данные сайтов-партнёров</a>. В веб-версии рекламы нет.']),
+ ('Использование данных', ['Данные используются только для работы игры, синхронизации прогресса между устройствами, показа рейтингов и рекламы. Мы не продаём ваши данные.']),
+ ('Сторонние сервисы', ['Google Firebase (вход и база данных), Google AdMob (реклама), GitHub Pages (размещение веб-версии — журналы запросов сервера могут содержать IP-адреса). Эти сервисы следуют собственным политикам конфиденциальности.']),
+ ('Хранение и удаление', ['Данные аккаунта хранятся, пока вы не удалите аккаунт.', 'Чтобы удалить аккаунт: в приложении Профиль → «Удалить аккаунт». Удаляются аккаунт Firebase, облачный прогресс, публичный профиль, код друга, список друзей и все записи в рейтингах. Подробнее: <a href="delete-account.html">Удаление аккаунта</a>.', 'Гостевые данные удаляются вместе с приложением или при очистке данных браузера.']),
+ ('Дети', ['Игра не предназначена для детей младше 13 лет, и мы сознательно не собираем персональные данные детей.']),
+ ('Безопасность', ['Все соединения шифруются (HTTPS); доступ к облачным данным имеет только владелец аккаунта (правила безопасности Firestore).']),
+ ('Изменения и контакты', ['При изменении политики обновлённая версия публикуется на этой странице.', 'По вопросам пишите на электронную почту разработчика, указанную на странице приложения в Google Play.']),
+]),
+}
+
+DELETE = {
+'az': ('Hesabın və məlumatların silinməsi', [
+ ('Tətbiqdən silmək (ən sürətli)', ['<ol><li>Oyunu açın və Google hesabınızla daxil olun.</li><li>Aşağı menyuda <b>Profil</b> bölməsinə keçin.</li><li><b>Hesabı sil</b> düyməsini basın və iki dəfə təsdiqləyin.</li></ol>', 'Silmə dərhal həyata keçirilir.']),
+ ('Nə silinir', ['Firebase hesabınız (Google ilə giriş), buluddakı bütün oyun irəliləyişi (kristallar, rekordlar, statistika, görünüşlər, tapşırıqlar, ayarlar), açıq profiliniz, dost kodunuz, dost siyahınız və bütün liderbord qeydləriniz.', 'Heç bir məlumat saxlanılmır. Google AdMob-un reklam məlumatları Google-un öz siyasətinə tabedir.']),
+ ('Tətbiq olmadan silmə sorğusu', ['Tətbiqə daxil ola bilmirsinizsə, Google Play-dəki tətbiq səhifəsində göstərilən tərtibatçı e-poçtuna “Hesabı silin” mövzusu ilə yazın və Google hesabınızın e-poçt ünvanını göstərin. Sorğu 30 gün ərzində icra olunur.']),
+ ('Qonaq rejimi', ['Hesabsız oynayırsınızsa, məlumatlar yalnız cihazınızdadır: tətbiqi silin və ya brauzer məlumatlarını təmizləyin.']),
+]),
+'en': ('Delete your account and data', [
+ ('Delete in the app (fastest)', ['<ol><li>Open the game and sign in with your Google account.</li><li>Go to <b>Profile</b> in the bottom menu.</li><li>Tap <b>Delete account</b> and confirm twice.</li></ol>', 'Deletion happens immediately.']),
+ ('What is deleted', ['Your Firebase account (Google sign-in), all cloud game progress (gems, records, statistics, cosmetics, missions, settings), your public profile, friend code, friend list and all leaderboard entries.', 'No data is retained. Google AdMob advertising data is governed by Google’s own policy.']),
+ ('Request deletion without the app', ['If you cannot sign in to the app, write to the developer email shown on the app’s Google Play page with the subject “Delete my account” and include the email of your Google account. The request is completed within 30 days.']),
+ ('Guest mode', ['If you play without an account, data exists only on your device: uninstall the app or clear browser data.']),
+]),
+'tr': ('Hesabın ve verilerin silinmesi', [
+ ('Uygulamadan silme (en hızlı)', ['<ol><li>Oyunu açın ve Google hesabınızla giriş yapın.</li><li>Alt menüde <b>Profil</b> bölümüne gidin.</li><li><b>Hesabı sil</b> düğmesine basın ve iki kez onaylayın.</li></ol>', 'Silme işlemi hemen gerçekleşir.']),
+ ('Neler silinir', ['Firebase hesabınız (Google ile giriş), buluttaki tüm oyun ilerlemesi (kristaller, rekorlar, istatistikler, görünümler, görevler, ayarlar), herkese açık profiliniz, arkadaş kodunuz, arkadaş listeniz ve tüm lider tablosu kayıtlarınız.', 'Hiçbir veri saklanmaz. Google AdMob reklam verileri Google’ın kendi politikasına tabidir.']),
+ ('Uygulama olmadan silme talebi', ['Uygulamaya giriş yapamıyorsanız, uygulamanın Google Play sayfasında belirtilen geliştirici e-postasına “Hesabımı silin” konusuyla yazın ve Google hesabınızın e-posta adresini belirtin. Talep 30 gün içinde yerine getirilir.']),
+ ('Misafir modu', ['Hesapsız oynuyorsanız veriler yalnızca cihazınızdadır: uygulamayı kaldırın veya tarayıcı verilerini temizleyin.']),
+]),
+'ru': ('Удаление аккаунта и данных', [
+ ('Удаление в приложении (быстрее всего)', ['<ol><li>Откройте игру и войдите через аккаунт Google.</li><li>Перейдите в раздел <b>Профиль</b> в нижнем меню.</li><li>Нажмите <b>Удалить аккаунт</b> и подтвердите дважды.</li></ol>', 'Удаление происходит сразу.']),
+ ('Что удаляется', ['Аккаунт Firebase (вход через Google), весь облачный прогресс (кристаллы, рекорды, статистика, оформления, задания, настройки), публичный профиль, код друга, список друзей и все записи в рейтингах.', 'Данные не сохраняются. Рекламные данные Google AdMob регулируются собственной политикой Google.']),
+ ('Запрос на удаление без приложения', ['Если вы не можете войти в приложение, напишите на электронную почту разработчика, указанную на странице приложения в Google Play, с темой «Удалить мой аккаунт» и укажите адрес почты вашего аккаунта Google. Запрос выполняется в течение 30 дней.']),
+ ('Гостевой режим', ['Если вы играете без аккаунта, данные есть только на вашем устройстве: удалите приложение или очистите данные браузера.']),
+]),
+}
+
+CSS = """:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;font:16px/1.6 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;color:#ece8ff;background:linear-gradient(180deg,#2b1466,#130a3a 40%,#07051a) fixed}
+main{max-width:760px;margin:0 auto;padding:28px 20px 60px}h1{font-size:28px;margin:8px 0 4px}h2{font-size:19px;margin:28px 0 6px;color:#d9c8ff}
+.meta{opacity:.7;font-size:14px}a{color:#8fd8ff}.langs{display:flex;gap:6px;flex-wrap:wrap}.langs button{font:inherit;font-size:14px;font-weight:700;padding:6px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.06);color:#fff;cursor:pointer}
+.langs button.on{background:#7b3cff;border-color:#b77bff}section[data-l]{display:none}section[data-l].on{display:block}.app{display:flex;align-items:center;gap:10px;font-weight:800;opacity:.9}
+.app i{width:28px;height:28px;border-radius:8px;background:linear-gradient(135deg,#ff3d6e,#ffd23f 40%,#27d3f5 70%,#b65cff)}ol{padding-left:22px}footer{margin-top:40px;font-size:13px;opacity:.6}"""
+
+def page(title_all, body_by_lang, fname):
+    secs = []
+    for L in ['az', 'en', 'tr', 'ru']:
+        t, parts = body_by_lang[L]
+        h = [f'<section data-l="{L}" lang="{L}"><h1>{html.escape(t)}</h1>']
+        for (hd, ps) in parts:
+            h.append((f'<h2>{html.escape(hd)}</h2>' if hd else '') + ''.join(p if p.startswith('<ol>') else f'<p>{p}</p>' for p in ps))
+        h.append('</section>')
+        secs.append('\n'.join(h))
+    doc = f"""<!DOCTYPE html>
+<html lang="az"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{html.escape(title_all)} — Prizma</title><meta name="robots" content="index"><style>{CSS}</style></head>
+<body><main>
+<div class="app"><i></i><span>{html.escape(APP)}</span></div>
+<div class="langs" role="tablist"><button data-set="az">AZ</button><button data-set="en">EN</button><button data-set="tr">TR</button><button data-set="ru">RU</button></div>
+{chr(10).join(secs)}
+<footer><a href="privacy.html">Privacy</a> · <a href="delete-account.html">Account deletion</a> · <a href="./">Prizma</a></footer>
+</main>
+<script>
+(function(){{var q=new URLSearchParams(location.search).get('lang');var n=(navigator.language||'en').slice(0,2);var L=['az','en','tr','ru'];var cur=L.indexOf(q)>=0?q:(L.indexOf(n)>=0?n:'en');
+function set(l){{cur=l;document.documentElement.lang=l;document.querySelectorAll('section[data-l]').forEach(function(s){{s.classList.toggle('on',s.dataset.l===l)}});document.querySelectorAll('[data-set]').forEach(function(b){{b.classList.toggle('on',b.dataset.set===l)}});}}
+document.querySelectorAll('[data-set]').forEach(function(b){{b.onclick=function(){{set(b.dataset.set)}}}});set(cur);}})();
+</script></body></html>
+"""
+    (OUT / fname).write_text(doc, encoding='utf-8')
+
+priv = {L: (v[0], [(f'{v[1]}: {DATE[L]}', [])] + v[2]) for L, v in PRIVACY.items()}
+# tarix başlıq yox, meta kimi: ilk "bölmə"ni meta sətrinə çevir
+for L in priv:
+    t, parts = priv[L]
+    parts[0] = ('', [f'<span class="meta">{PRIVACY[L][1]}: {DATE[L]}</span>'])
+page('Privacy Policy', priv, 'privacy.html')
+page('Account deletion', DELETE, 'delete-account.html')
+print('ok')

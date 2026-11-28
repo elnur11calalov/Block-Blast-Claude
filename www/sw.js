@@ -42,6 +42,8 @@ const ASSETS = [
   'js/profile-model.js',
   'js/firebase-config.js',
   'js/services/rewards.js',
+  'js/services/ads.js',
+  'js/ads-config.js',
   'js/services/firebase.js',
   'js/services/auth.js',
   'js/services/cloud-sync.js',

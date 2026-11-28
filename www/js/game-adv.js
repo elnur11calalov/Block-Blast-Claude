@@ -24,6 +24,7 @@ const methods = {
     this.advC = emptyCounters();
     this.movesLeft = this.level.moves;
     this.advBought = 0;
+    this.advAdUsed = false;
     this.advRnd = mulberry32((Math.random() * 2 ** 32) >>> 0);
     this.gen = new PieceGenerator();
   },
@@ -195,11 +196,17 @@ const methods = {
   },
 
   // Xilasetmə (kristalla): true → oyun davam edir
-  advRescue() {
+  // viaAd: oyunçu reklama baxıb (kristal xərclənmir; hər cəhddə bir dəfə)
+  advRescue(viaAd = false) {
     const reason = this.advFailReason;
-    const price = this.advRescuePrice();
-    if (!rewards.spend('adv_rescue:' + reason, price)) return false;
-    this.advBought++;
+    if (viaAd) {
+      if (this.advAdUsed) return false;
+      this.advAdUsed = true;
+    } else {
+      const price = this.advRescuePrice();
+      if (!rewards.spend('adv_rescue:' + reason, price)) return false;
+      this.advBought++;
+    }
     if (reason === 'moves') this.movesLeft += EXTRA_MOVES;
     else if (reason === 'bomb') {
       for (let i = 0; i < 64; i++) if (this.advL.kind[i] === K_BOMB && this.advL.timer[i] < EXTRA_MOVES) this.advL.timer[i] = EXTRA_MOVES;
@@ -251,6 +258,7 @@ const methods = {
       counters: this.advC,
       movesLeft: this.movesLeft,
       advBought: this.advBought,
+      advAdUsed: this.advAdUsed,
       failed: this.state === 'advfail' ? this.advFailReason : null,
     };
   },
@@ -270,6 +278,7 @@ const methods = {
     this.advC = { ...{ score: 0, lines: 0, gems: {}, ice: 0, stone: 0, bomb: 0 }, ...(s.counters || {}) };
     this.movesLeft = s.movesLeft ?? this.level.moves;
     this.advBought = s.advBought || 0;
+    this.advAdUsed = !!s.advAdUsed;
     this.advRnd = mulberry32((Math.random() * 2 ** 32) >>> 0);
     this.gen = new PieceGenerator();
     return s.failed || null;

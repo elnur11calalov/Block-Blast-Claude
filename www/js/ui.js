@@ -2,7 +2,7 @@
 import { ICON, ACH_ICON } from './icons.js';
 import { t, fmt, LANGS, getLang } from './i18n.js';
 import { progress } from './progress.js';
-import { THEMES, THEME_BY_ID, BOOSTERS, REVIVE_PRICE, DAILY_REWARDS, VERSION, SOUND_PACKS, WEEKLY_CHEST, BOARDS, EFFECTS } from './config.js';
+import { THEMES, THEME_BY_ID, BOOSTERS, REVIVE_PRICE, DAILY_REWARDS, VERSION, PRIVACY_URL, SOUND_PACKS, WEEKLY_CHEST, BOARDS, EFFECTS } from './config.js';
 import { drawPreview, drawEffectSnapshot, EffectDemo } from './preview.js';
 import { audio } from './audio.js';
 import { haptics } from './haptics.js';
@@ -217,7 +217,7 @@ export class UI {
       <div class="buy-price">${ICON.gem}<span>${price}</span></div>
       <div class="buy-have">${ICON.gem} ${fmt(progress.coins)}</div>
     </div>`);
-    this.modal({
+    const bwrap = this.modal({
       title: t('buyTitle', { name: t(id) }),
       body,
       buttons: [
@@ -234,6 +234,25 @@ export class UI {
             return true;
           },
         },
+        ...(rewards.ads.isAvailable('free_booster')
+          ? [
+              {
+                label: t('adFreeBooster'),
+                cls: 'secondary ad',
+                icon: 'ad',
+                onClick: () => {
+                  this._watchAd('free_booster', () => {
+                    rewards.grant('ad:free_booster', { [id]: 1 });
+                    audio.reward();
+                    haptics.success();
+                    this.closeModal(bwrap);
+                    this.updateBoosters();
+                  });
+                  return false;
+                },
+              },
+            ]
+          : []),
         { label: t('cancel'), cls: 'ghost' },
       ],
     });
@@ -683,7 +702,7 @@ export class UI {
       <div class="go-best">${ICON.crown}<span>${daily ? t('dailyResult') : t('best')}</span><b>${fmt(best)}</b></div>
       ${dailyBonus ? `<div class="go-earned bonus">${ICON.gift}<span>${t('dailyBonus', { n: dailyBonus })}</span></div>` : ''}
       ${!isRecord && toRecord > 0 && toRecord < Math.max(1500, best * 0.35) ? `<div class="go-near">${t('toRecord', { n: fmt(toRecord) })}</div>` : ''}
-      ${earned > 0 ? `<div class="go-earned">${ICON.gem}<span>${t('earned', { n: earned })}</span></div>` : ''}
+      ${earned > 0 ? `<div class="go-earned">${ICON.gem}<span>${t('earned', { n: earned })}</span>${!daily && rewards.ads.isAvailable('gameover_double') ? `<button class="go-x2" aria-label="${t('adX2')}">${ICON.ad}<b>${t('adX2')}</b></button>` : ''}</div>` : ''}
       ${daily ? `<div class="go-next">${ICON.lock}<span>${t('dailyNextIn', { t: timeToUtcMidnight() })}</span></div>` : ''}
     </div>`);
     const buttons = [];
@@ -703,14 +722,43 @@ export class UI {
           return true;
         },
       });
+      // Reklama baxıb pulsuz davam et (pulsuz dirçəliş qalmayıbsa)
+      if (!reviveFree && rewards.ads.isAvailable('revive'))
+        buttons.push({
+          label: t('adRevive'),
+          cls: 'revive ad',
+          icon: 'ad',
+          onClick: () => {
+            this._watchAd('revive', () => {
+              this.closeModal(wrap);
+              this.handlers.revive();
+            });
+            return false;
+          },
+        });
     }
     if (daily) {
       // Gündəlik çağırış təkrarlanmır: liderborda bax və ya klassik oyna
       buttons.push({ label: t('leaderboard'), cls: 'primary big', icon: 'trophy', onClick: () => (this.openLeaderboard('day'), false) });
-      buttons.push({ label: t('playClassic'), cls: 'secondary', icon: 'play', onClick: () => (this.handlers.playAgain(), true) });
-    } else buttons.push({ label: t('playAgain'), cls: 'primary big', icon: 'restart', onClick: () => (this.handlers.playAgain(), true) });
-    buttons.push({ label: t('home'), cls: 'ghost', icon: 'home', onClick: () => (this.handlers.home(), true) });
-    this.modal({ title: t('gameOver'), body, buttons, cls: 'gameover' + (isRecord ? ' record' : ''), dismissable: false });
+      buttons.push({ label: t('playClassic'), cls: 'secondary', icon: 'play', onClick: () => (this.betweenGames(() => this.handlers.playAgain()), true) });
+    } else buttons.push({ label: t('playAgain'), cls: 'primary big', icon: 'restart', onClick: () => (this.betweenGames(() => this.handlers.playAgain()), true) });
+    buttons.push({ label: t('home'), cls: 'ghost', icon: 'home', onClick: () => (this.betweenGames(() => this.handlers.home()), true) });
+    const wrap = this.modal({ title: t('gameOver'), body, buttons, cls: 'gameover' + (isRecord ? ' record' : ''), dismissable: false });
+    const x2 = $('.go-x2', body);
+    if (x2)
+      tap(x2, () =>
+        this._watchAd('gameover_double', () => {
+          rewards.grant('ad:gameover_double', { coins: earned });
+          x2.remove();
+          const sp = $('.go-earned span', body);
+          if (sp) sp.textContent = t('earned', { n: earned * 2 });
+          audio.reward();
+          haptics.success();
+          this.toast(t('adDoubled'), 'gem');
+          this.flyCoins($('.go-earned', body), 8);
+          this.updateCoins();
+        })
+      );
     // xal sayğacı
     const node = $('#goScore');
     const t0 = performance.now();
@@ -764,7 +812,7 @@ export class UI {
       return `<div class="day ${state} ${i === 6 ? 'big' : ''}"><b>${t('day', { n: i + 1 })}</b><div class="rws">${parts.join('')}</div>${i < cur ? `<i class="ok">${ICON.check}</i>` : ''}</div>`;
     }).join('');
     const body = el(`<div class="daily"><div class="days">${cards}</div><p class="daily-note">${t('comeBack')}</p></div>`);
-    this.modal({
+    const dwrap = this.modal({
       title: t('dailyReward'),
       body,
       cls: 'daily-modal',
@@ -784,9 +832,56 @@ export class UI {
             return true;
           },
         },
+        ...(rewards.ads.isAvailable('daily_double')
+          ? [
+              {
+                label: t('adDailyX2'),
+                cls: 'secondary ad',
+                icon: 'ad',
+                onClick: () => {
+                  this._watchAd('daily_double', () => {
+                    const r = rewards.claimDaily();
+                    if (!r) return;
+                    rewards.grant('ad:daily_double', r);
+                    audio.reward();
+                    haptics.success();
+                    this.toast(t('adDoubled'), 'gem');
+                    if (r.coins) this.flyCoins($('.day.today') || $('#home'), 12);
+                    this.closeModal(dwrap);
+                    this.renderHome();
+                  });
+                  return false;
+                },
+              },
+            ]
+          : []),
       ],
     });
   }
+
+  // ─── Reklam ───
+  // Mükafatlı reklam: oyunçu düyməni basıb sona qədər baxsa onGranted() (reklam bağlanandan sonra)
+  async _watchAd(placement, onGranted) {
+    if (this._adBusy) return false;
+    this._adBusy = true;
+    document.body.classList.add('ad-wait');
+    try {
+      const r = await rewards.watchAd(placement, onGranted);
+      if (!r.rewarded) this.toast(t(r.reason === 'cancelled' ? 'adCancelled' : 'adNotReady'));
+      return r.rewarded;
+    } finally {
+      this._adBusy = false;
+      document.body.classList.remove('ad-wait');
+    }
+  }
+
+  // Oyunlar arası keçid: oyun bitdi sayılır, şərtlər ödənirsə tam ekran reklam, sonra davam
+  betweenGames(next) {
+    rewards.ads.gameFinished();
+    rewards.ads.maybeInterstitial().then(next, next);
+  }
+
+  onAdsChange() {}
 
   // ─── Tapşırıqlar: gündəlik və həftəlik (iki bölmə) ───
   openMissions(tab = 'daily') {
@@ -1172,6 +1267,13 @@ export class UI {
         })
       );
       body.appendChild(reset);
+      if (rewards.ads.privacyRequired()) {
+        const pv = el(`<button class="btn ghost">${ICON.lock}<span>${t('privacyOptions')}</span></button>`);
+        tap(pv, () => rewards.ads.showPrivacyOptions());
+        body.appendChild(pv);
+      }
+      const lang = getLang();
+      body.appendChild(el(`<a class="privacy-link" href="${PRIVACY_URL}?lang=${lang}" target="_blank" rel="noopener">${t('privacyPolicy')}</a>`));
       body.appendChild(el(`<p class="version">PRİZMA · ${t('version')} ${VERSION}</p>`));
     };
     fill();

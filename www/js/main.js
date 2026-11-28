@@ -8,6 +8,8 @@ import { progress } from './progress.js';
 import { setLang, detectLang, t } from './i18n.js';
 import { cloud } from './services/cloud-sync.js';
 import { achievements } from './services/achievements.js';
+import { rewards } from './services/rewards.js';
+import { createAdMobAdapter } from './services/ads.js';
 
 const $ = (s) => document.querySelector(s);
 const app = $('#app');
@@ -301,6 +303,15 @@ if (Cap && Cap.isNativePlatform && Cap.isNativePlatform()) {
     App.addListener('resume', () => audio.resume());
   } catch {
     /* plugin yoxdur */
+  }
+  // Reklam (AdMob): yalnız mobil tətbiqdə. Razılıq (UMP) və ilk reklamın yüklənməsi arxa planda.
+  try {
+    const ads = createAdMobAdapter(Cap, { pauseAudio: () => audio.suspend(), resumeAudio: () => audio.resume() });
+    rewards.setAdsAdapter(ads);
+    ads.onChange(() => ui.onAdsChange && ui.onAdsChange());
+    setTimeout(() => ads.init(), 1200);
+  } catch (e) {
+    console.warn('ads', e);
   }
   try {
     const SB = (Cap.Plugins && Cap.Plugins.StatusBar) || Cap.registerPlugin('StatusBar');

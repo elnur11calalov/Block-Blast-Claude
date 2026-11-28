@@ -72,6 +72,14 @@ jobs:
             echo "::warning::ANDROID_KEYSTORE_BASE64 secret-i yoxdur — APK test açarı ilə imzalanır"
           fi
 
+      # versionCode: hər yığmada artır (Play daha böyüyünü tələb edir); versionName: config.js-dəki VERSION
+      - name: Versiya
+        run: |
+          VN=$(node -e "import('./www/js/config.js').then(m=>console.log(m.VERSION))")
+          echo "PRIZMA_VERSION_NAME=$VN" >> "$GITHUB_ENV"
+          echo "PRIZMA_VERSION_CODE=$((100 + ${{ github.run_number }}))" >> "$GITHUB_ENV"
+          echo "Versiya: $VN ($((100 + ${{ github.run_number }})))"
+
       - name: APK yığ
         working-directory: android
         env:
@@ -88,7 +96,26 @@ jobs:
           # Firebase konsoluna əlavə ediləcək barmaq izi (açıq məlumatdır, gizli deyil)
           BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
           "$BT/apksigner" verify --print-certs prizma-debug.apk | grep -E "SHA-1|SHA-256" || true
-          rm -f android/app/google-services.json
+
+      # Google Play üçün AAB (yalnız əsl imza açarı ilə — debug açarı ilə Play qəbul etmir)
+      - name: Play üçün AAB yığ
+        if: env.PRIZMA_KEYSTORE != ''
+        working-directory: android
+        env:
+          PRIZMA_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          PRIZMA_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          PRIZMA_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          ./gradlew bundleRelease --no-daemon --stacktrace
+          cp app/build/outputs/bundle/release/app-release.aab "../prizma-${PRIZMA_VERSION_NAME}-${PRIZMA_VERSION_CODE}.aab"
+
+      - name: AAB-ni yüklə (artifact)
+        if: env.PRIZMA_KEYSTORE != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: prizma-aab-play
+          path: prizma-*.aab
+          retention-days: 30
 
       - name: APK-nı yüklə (artifact)
         uses: actions/upload-artifact@v4
@@ -96,6 +123,10 @@ jobs:
           name: prizma-apk
           path: prizma-debug.apk
           retention-days: 30
+
+      - name: Təmizlik
+        if: always()
+        run: rm -f android/app/google-services.json
 
       - name: Reliz yarat (yalnız v* teqlərində)
         if: startsWith(github.ref, 'refs/tags/v')
