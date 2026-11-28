@@ -102,14 +102,14 @@ async function scenarioTwoDevices(b) {
   });
   check(keep.chipSame && keep.pfSame, `A: yenilənmədə avatar yenidən yüklənmir (düymə ${keep.chipSame}, profil ${keep.pfSame})`);
   await A.waitForTimeout(300);
-  await A.click('#btnProfile', { force: true });
+  await A.click('.home-nav [data-act="profile"]', { force: true });
   await A.waitForTimeout(600);
   await A.evaluate(() => window.__prizma.ui.closeModal());
 
   // ── Cihaz B: qonaq irəliləyişi var → toqquşma → birləşdir ──
   const B = await device(b, 'B');
   await B.evaluate(() => { const { progress } = window.__prizma; progress.addCoins(50); progress.setBest(500); progress.stat('games', 1); progress.setMeta('promptShown', true); });
-  await B.click('#btnProfile', { force: true });
+  await B.click('.home-nav [data-act="profile"]', { force: true });
   await B.waitForTimeout(500);
   await B.click('.pf [data-act="signin"]', { force: true });
   await B.waitForSelector('.conflict-modal .cf-opt', { timeout: 8000 });
@@ -201,7 +201,7 @@ async function scenarioTwoDevices(b) {
   check(sB.owner === null && sB.coins === 150 && sB.games === 0, 'B: çıxışdan sonra təmiz qonaq profili');
 
   // ── A: hesabı sil ──
-  await A.click('#btnProfile', { force: true }).catch(() => {});
+  await A.click('.home-nav [data-act="profile"]', { force: true }).catch(() => {});
   await A.waitForTimeout(400);
   await A.evaluate(() => import('./js/services/cloud-sync.js').then((m) => m.cloud.deleteAccount()));
   sA = await state(A);
@@ -285,7 +285,7 @@ async function deviceWithPlugin(b, name, pluginJs, opts = {}) {
   return p;
 }
 async function trySignIn(p) {
-  await p.click('#btnProfile', { force: true });
+  await p.click('.home-nav [data-act="profile"]', { force: true });
   await p.waitForTimeout(400);
   await p.click('.pf [data-act="signin"]', { force: true });
   await p.waitForTimeout(2500);
@@ -322,7 +322,7 @@ async function scenarioDiagnostics(b) {
   check(r.stored && r.stored.code === 'DEVELOPER_ERROR (10)', 'G2: son xəta yadda saxlanıldı');
   await p.evaluate(() => { while (window.__prizma.ui.hasModal()) window.__prizma.ui.closeModal(); });
   await p.waitForTimeout(300);
-  await p.click('#btnProfile', { force: true });
+  await p.click('.home-nav [data-act="profile"]', { force: true });
   await p.waitForTimeout(400);
   const row = await p.evaluate(() => (document.querySelector('.pf .dg-last code') || {}).textContent);
   check(row === 'DEVELOPER_ERROR (10)', `G2: profildə "Son giriş xətası" sətri (${row})`);

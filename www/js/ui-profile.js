@@ -55,10 +55,11 @@ const methods = {
     const name = progress.name || t('guest');
     // Sinxron statusu HTML-ə daxil edilmir (updateSyncStatus yerində dəyişir) — chip yenidən qurulmasın
     const dot = progress.isGuest ? '' : `<i class="sync-dot"></i>`;
-    return `<button class="profile-chip" id="btnProfile" data-avk="${esc(`${avatarKey()}|${progress.isGuest ? 'g' : 'a'}`)}" aria-label="${esc(t('profile'))}">
+    // Yalnız göstərici — profil aşağı menyudakı "Profil" düyməsindən açılır
+    return `<div class="profile-chip" data-avk="${esc(`${avatarKey()}|${progress.isGuest ? 'g' : 'a'}`)}">
       ${avatarHTML(progress.avatar, photo(), 'sm')}${dot}
       <span class="pc-info"><b>${esc(name)}</b><span class="pc-lvl"><em>${t('levelShort', { n: progress.level })}</em><span class="xp"><i style="width:${pct}%"></i></span></span></span>
-    </button>`;
+    </div>`;
   },
 
   // Ana menyudakı profil düyməsi: yalnız dəyişən hissələr yenilənir (şəkil yerində qalır)

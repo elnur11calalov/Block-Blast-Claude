@@ -344,7 +344,7 @@ export class UI {
     if (!$('.home-play', home)) return;
     if (!this.updateProfileChip()) {
       this._homeParts['.slot-chip'] = null;
-      this._setHomePart('.slot-chip', this.profileChipHTML(), (n) => tap($('#btnProfile', n), () => this.openProfile()));
+      this._setHomePart('.slot-chip', this.profileChipHTML());
     }
     const daily = progress.dailyStatus();
     this._setHomePart('.slot-gift', daily.available ? `<button class="gift-fab" id="btnGift">${ICON.gift}<em class="dot">!</em></button>` : '', (n) =>
