@@ -5009,3 +5009,39 @@ svg {
   flex-wrap: wrap;
   gap: 8px;
 }
+
+/* ───────── Cilalama: geniş ekran və çox dar telefonlar ───────── */
+/* Planşet/kompüter: yuxarı panel və hədiyyə düyməsi oyun sütunu ilə eyni enli olur */
+@media (min-width: 700px) {
+  .home-top {
+    max-width: 560px;
+  }
+  .gift-fab {
+    right: calc(50% - 280px);
+  }
+}
+/* 340 px-dən dar ekranlar (məs. 320 px): uzun adlar kəsilmir, iki sətrə keçir */
+@media (max-width: 340px) {
+  .ach-card {
+    gap: 8px;
+    padding: 10px 9px 10px 10px;
+  }
+  .ach-card .medal {
+    --sz: 44px;
+  }
+  .ach-title b {
+    font-size: 13.5px;
+  }
+  .tc-foot {
+    padding: 7px 7px;
+  }
+  .tc-foot b {
+    font-size: 12.5px;
+  }
+  .theme-card.sel .tc-state svg {
+    display: none;
+  }
+  .tc-state {
+    font-size: 11px;
+  }
+}

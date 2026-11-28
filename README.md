@@ -55,7 +55,7 @@ Fiqurları taxtaya sürüşdür, sıraları və sütunları doldur — partlası
 - **Bulud sinxronu** fonda: rekord, kristallar, temalar, XP/səviyyə, statistika, gündəlik hədiyyə və tapşırıqlar
 - Çox cihaz: hər cihazın qazancı/xərci itmədən birləşir (qaydalar: [docs/SYNC.md](docs/SYNC.md))
 - Qonaq irəliləyişi girişdə itmir; hesabda da irəliləyiş varsa seçim: hesabdakı / cihazdakı / birləşdir
-- **Profil:** ad, 12 oyun daxili avatar və ya Google şəkli, səviyyə/XP, statistika, çıxış, **hesabı silmə**
+- **Profil:** ad, 34 oyun daxili avatar (`avatars.js`: Qəhrəmanlar, Şəhər, Gələcək, Vəhşi, Güc və idman; əfsanəvilər 5/8/10/15/20-ci səviyyədə açılır) və ya Google şəkli, səviyyə/XP, statistika, çıxış, **hesabı silmə**
 - Firestore Security Rules + liderbord üçün anti-fırıldaq yoxlamaları (`firebase/firestore.rules`)
 - Quraşdırma: [docs/FIREBASE_SETUP.md](docs/FIREBASE_SETUP.md)
 
@@ -91,7 +91,8 @@ Fiqurları taxtaya sürüşdür, sıraları və sütunları doldur — partlası
 - **9 xətt təmizləmə effekti** (`effects.js`): Klassik, Konfeti, Qabarcıqlar, Ləçəklər, Piksellər, Ürəklər,
   Alov, Ulduz tozu, Fişəng — 5 yeni hissəcik növü (ürək, alov, qabarcıq, ləçək, piksel)
 - **8 səs paketi**: Prizma, Kristal, Musiqi qutusu (vals), Tropik (marimba), Arkada 8-bit, Zen (koto + taiko),
-  Kosmos (FM sintez), Retro dalğa — hər paketin öz aləti, gamması, yerləşdirmə səsi və **fon musiqisi** var;
+  Kosmos (FM sintez), Retro dalğa — hər paketin öz aləti, gamması, yerləşdirmə səsi, təmizləmə naxışı,
+  parıltı/zərbə səsi, seriya səsi və **fon musiqisi** var (paketlər bir-birinə bənzəməsin — spektr ölçüsü ilə yoxlanıb);
   hamısı Web Audio ilə sintez olunur; paketlər arası həcm OfflineAudioContext ilə ölçülüb balanslaşdırılıb
 - **Almadan əvvəl önizləmə:** böyük səhnə (tema + lövhə + bloklar), effektlər canlı oynayır, səslər "Dinlə"
 - **Həftəlik tapşırıqlar** (Tapşırıqlar → Həftəlik): hər bazar ertəsi 5 yeni tapşırıq, böyük mükafatlar;
@@ -186,7 +187,8 @@ www/                    ← oyunun özü (veb-tətbiq)
     generator.js        ağıllı fiqur generatoru (həll yoxlaması ilə)
     audio.js            səs sintezi + generativ musiqi
     haptics.js          titrəşim
-    ui.js, icons.js     menyular, modallar, ikonlar
+    ui.js, icons.js     menyular, modallar, ikonlar (pəncərələr üst-üstə: alttakı heç vaxt sönmür — titrəmə yoxdur)
+    avatars.js          34 avatar (SVG portretlər, qradiyentlər sənəddə bir dəfə)
     progress.js         kristallar, səviyyə, tapşırıqlar, gündəlik hədiyyə, statistika
     i18n.js             tərcümələr (az / en / tr / ru)
     config.js           fiqurlar, temalar, xal cədvəli
