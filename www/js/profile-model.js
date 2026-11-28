@@ -490,6 +490,50 @@ export class ProfileModel {
     return true;
   }
 
+  // ─── Səyahət ───
+  advStars(n) {
+    return this.view().av.s[n] || 0;
+  }
+  // Yeni nəticə əvvəlkindən yaxşıdırsa yazılır; əvvəlki ulduz sayını qaytarır
+  setAdvStars(n, stars) {
+    const prev = this.advStars(n);
+    if (stars > prev) {
+      this.me.av.s[n] = stars;
+      this.changed();
+    }
+    return prev;
+  }
+  advTotalStars() {
+    let t = 0;
+    const s = this.view().av.s;
+    for (const k in s) t += s[k];
+    return t;
+  }
+  // Keçilmiş ən yüksək səviyyə (növbəti açıq səviyyə = bu + 1)
+  advMaxLevel() {
+    let m = 0;
+    for (const k in this.view().av.s) if (+k > m) m = +k;
+    return m;
+  }
+  advChestClaimed(k) {
+    return this.view().av.c.has(k);
+  }
+  claimAdvChest(k) {
+    if (this.advChestClaimed(k)) return false;
+    this.me.av.c.push(k);
+    this.changed();
+    return true;
+  }
+  advWorldClaimed(w) {
+    return this.view().av.w.has(w);
+  }
+  claimAdvWorld(w) {
+    if (this.advWorldClaimed(w)) return false;
+    this.me.av.w.push(w);
+    this.changed();
+    return true;
+  }
+
   // ─── Uğurlar ───
   achUnlocked(id) {
     return this.view().au.has(id);

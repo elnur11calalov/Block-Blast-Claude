@@ -34,11 +34,17 @@
       <div class="hud-row">
         <button id="btnPause" class="icon-btn" aria-label="Fasilə"></button>
         <div class="hud-best"><span class="crown"></span><span id="bestVal">0</span></div>
+        <div class="hud-level" id="advLevel" hidden></div>
         <div id="coinBox" class="coin-box"><span class="gem"></span><span id="coinVal">0</span></div>
       </div>
       <div id="score" class="score">0</div>
       <div id="combo" class="combo"><span id="comboText"></span><span id="comboDots" class="dots"></span></div>
       <div id="modeBadge" class="mode-badge" hidden></div>
+      <div id="advBar" class="adv-bar" hidden>
+        <div class="ab-moves"><b id="advMoves">0</b><small id="advMovesLbl"></small></div>
+        <div class="ab-goals" id="advGoals"></div>
+        <div class="ab-stars" id="advStars"><i></i><i></i><i></i></div>
+      </div>
     </header>
 
     <div id="liveRecord" class="live-record"></div>
@@ -54,6 +60,7 @@
     <div id="tutorialText"></div>
 
     <section id="home" class="screen"></section>
+    <section id="journey" class="screen"></section>
 
     <div id="modalRoot"></div>
     <div id="toasts"></div>

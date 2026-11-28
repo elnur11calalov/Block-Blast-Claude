@@ -22,6 +22,7 @@ function metrics() {
     sounds: progress.soundCount(),
     decor: progress.ownedCount('board') - 1 + (progress.ownedCount('effect') - 1),
     weekly: st.weekly || 0,
+    stars: progress.advTotalStars(),
   };
 }
 

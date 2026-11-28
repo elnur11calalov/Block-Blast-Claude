@@ -335,6 +335,7 @@ export const MISSION_TEMPLATES = [
   { type: 'blocks', goals: [120, 250, 400], reward: [35, 60, 100] },
   { type: 'games', goals: [2, 3, 5], reward: [30, 50, 80] },
   { type: 'perfect', goals: [1, 1, 2], reward: [80, 80, 160] },
+  { type: 'advlv', goals: [1, 2, 3], reward: [40, 70, 110] },
 ];
 
 // ─── Həftəlik tapşırıqlar (Mərhələ 4) — bazar ertəsindən bazar ertəsinə (yerli vaxt) ───
@@ -350,6 +351,7 @@ export const WEEKLY_TEMPLATES = [
   { type: 'blocks', goals: [1200, 2000, 3200], reward: [120, 180, 260] },
   { type: 'dailyc', goals: [2, 4, 6], reward: [160, 260, 380] },
   { type: 'dmiss', goals: [6, 10, 15], reward: [150, 230, 340] },
+  { type: 'advlv', goals: [5, 8, 12], reward: [180, 260, 380] },
 ];
 export const WEEKLY_COUNT = 5;
 // Bütün həftəlik tapşırıqlar alınanda açılan sandıq
@@ -372,6 +374,7 @@ export const ACHIEVEMENT_GROUPS = [
   { id: 'sounds', metric: 'sounds', icon: 'sounds', color: '#e64fd8', tiers: [[2, 50, 120], [4, 150, 400], [6, 400, 1000], [8, 800, 2000]] },
   { id: 'decor', metric: 'decor', icon: 'decor', color: '#2ec4ff', tiers: [[1, 50, 120], [4, 150, 400], [8, 400, 1000], [14, 900, 2200]] },
   { id: 'weekly', metric: 'weekly', icon: 'weekly', color: '#ff8a1f', tiers: [[3, 60, 150], [15, 200, 500], [50, 600, 1500]] },
+  { id: 'journey', metric: 'stars', icon: 'journey', color: '#12c98f', tiers: [[10, 50, 120], [50, 150, 400], [150, 400, 1000], [300, 900, 2200]] },
   { id: 'time', metric: 'hours', icon: 'time', color: '#14c4b4', tiers: [[1, 40, 100], [10, 150, 400], [50, 500, 1200]] },
   { id: 'social', metric: 'friends', icon: 'social', color: '#ff6f91', tiers: [[1, 50, 120], [5, 150, 350]] },
 ];

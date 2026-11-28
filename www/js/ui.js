@@ -351,7 +351,10 @@ export class UI {
       tap($('#btnGift', n), () => this.openDaily())
     );
     this._setHomePart('.slot-missions', this._homeMissions(), (n) => tap($('.home-missions', n), () => this.openMissions()));
-    this._setHomePart('.slot-daily', this._homeDaily(), (n) => tap($('#btnDaily', n), () => this.handlers.playDaily()));
+    this._setHomePart('.slot-daily', `<div class="mode-row">${this._homeJourney()}${this._homeDaily()}</div>`, (n) => {
+      tap($('#btnDaily', n), () => this.handlers.playDaily());
+      tap($('#btnJourney', n), () => this.openJourney());
+    });
     const coins = $('#homeCoins', home);
     const c = fmt(progress.coins);
     if (coins.textContent !== c) coins.textContent = c;
@@ -388,21 +391,24 @@ export class UI {
     if (over()) home.classList.add('fit-scroll');
   }
 
+  // Gündəlik çağırış kartı (ana menyuda Səyahət kartının yanında)
   _homeDaily() {
     const key = dailyKey();
-    const best = progress.dailyBest(key);
     const played = progress.dailyPlayed(key);
     const st = this.game ? this.game.dailyState() : 'new';
-    // Cəhd istifadə olunub: düymə nəticəni və növbəti çağırışa qalan vaxtı göstərir
-    if (st === 'done') {
-      return `<button class="btn-daily done" id="btnDaily">${ICON.calendar}<span class="bd-txt"><b>${t('dailyChallenge')}</b><small>${t('dailyDoneSub', {
-        n: fmt(best),
-      })}</small></span><em class="bd-next">${ICON.lock}<span class="bd-cd">${timeToUtcMidnight()}</span></em></button>`;
-    }
-    const sub = st === 'resume' ? t('dailyContinue') : t('dailySame');
-    return `<button class="btn-daily" id="btnDaily">${ICON.calendar}<span class="bd-txt"><b>${t('dailyChallenge')}</b><small>${sub}</small></span>${
-      played ? `<i class="bd-ok">${ICON.check}</i>` : `<em class="bd-bonus">${ICON.gem}+${DAILY_BONUS_SHOWN}</em>`
-    }</button>`;
+    const sub =
+      st === 'done'
+        ? `${ICON.lock}<span class="bd-cd">${timeToUtcMidnight()}</span>`
+        : st === 'resume'
+          ? `<span>${t('dailyContinueShort')}</span>`
+          : played
+            ? `<span>${t('dailySame')}</span>`
+            : `${ICON.gem}<span>+${DAILY_BONUS_SHOWN}</span>`;
+    return `<button class="mode-card mc-daily ${st === 'done' ? 'done' : ''}" id="btnDaily">
+      <span class="mc-ic">${ICON.calendar}</span>
+      <span class="mc-txt"><b>${t('dailyShort')}</b><small>${sub}</small></span>
+      ${st === 'done' ? `<i class="bd-ok">${ICON.check}</i>` : ''}
+    </button>`;
   }
 
   // Gündəlik çağırışa başlamazdan əvvəl: qaydalar (1 cəhd, gücləndirici yoxdur)
@@ -449,6 +455,7 @@ export class UI {
 
   // Oyun zamanı rejim nişanı (gündəlik çağırış)
   updateModeBadge() {
+    this.updateAdvHud && this.updateAdvHud();
     const b = $('#modeBadge');
     if (!b) return;
     if (this.game && this.game.isDaily) {
@@ -486,6 +493,7 @@ export class UI {
       this.renderHome();
       setTimeout(() => this.screen === 'home' && this.maybePromptSignIn(), 900);
     }
+    if (name === 'journey') this.renderJourney();
     $('#hud').classList.remove('record');
   }
 
@@ -566,6 +574,10 @@ export class UI {
       this.openPause();
       return true;
     }
+    if (this.screen === 'journey') {
+      this.handlers.home();
+      return true;
+    }
     return false;
   }
 
@@ -600,7 +612,9 @@ export class UI {
                 },
               },
             ]),
-        { label: t('home'), cls: 'ghost', icon: 'home', onClick: () => (this.handlers.home(), true) },
+        g.mode === 'adv'
+          ? { label: t('map'), cls: 'ghost', icon: 'flag', onClick: () => (this.handlers.home(), true) }
+          : { label: t('home'), cls: 'ghost', icon: 'home', onClick: () => (this.handlers.home(), true) },
       ],
     });
     if (g.isDaily) $('.modal-body', wrap).appendChild(el(`<p class="pause-note">${ICON.lock}<span>${t('dailyOneTry')}</span></p>`));
@@ -1165,3 +1179,7 @@ installProfileUI(UI);
 // Liderbord və geniş statistika (ui-social.js)
 import { installSocialUI } from './ui-social.js';
 installSocialUI(UI);
+
+// Səyahət: xəritə, səviyyə girişi, HUD (ui-journey.js)
+import { installJourneyUI } from './ui-journey.js';
+installJourneyUI(UI);

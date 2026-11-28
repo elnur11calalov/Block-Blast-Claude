@@ -35,6 +35,7 @@ export const ICON = {
   copy: S('<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/>'),
   plus: S('<path d="M12 5v14M5 12h14"/>'),
   medal: S('<path d="m8 3 4 6 4-6" /><circle cx="12" cy="15" r="6" fill="currentColor" fill-opacity=".2"/>'),
+  flag: S('<path d="M5 21V4" /><path d="M5 4.5c3-1.8 5.5 1.6 8.5 0s4-1 5.5-.2v9c-1.5-.8-2.5-1.4-5.5.2s-5.5-1.8-8.5 0" fill="currentColor" fill-opacity=".25"/>'),
   fire: S('<path d="M12 3c1 4 5 5.5 5 10a5 5 0 0 1-10 0c0-2.5 1.5-3.5 2-5.5.8 1.2 1.5 1.6 2.2 1.8C11.5 7 11.5 5 12 3z" fill="currentColor" fill-opacity=".25"/>'),
 };
 
@@ -125,6 +126,8 @@ export const ACH_ICON = {
   sounds: F('<path d="M9 17.5V5.6l11-2.1v11.8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><circle cx="6.3" cy="17.6" r="3.3" fill="currentColor"/><circle cx="17.3" cy="15.4" r="3.3" fill="currentColor"/><path d="M9 9.2l11-2.1" stroke="currentColor" stroke-width="2.4"/>'),
   // fırça + parıltı (dizayner: lövhə və effektlər)
   decor: F('<path d="M14.5 3.5l6 6-8.2 8.2-6-6z" fill="currentColor"/><path d="M6.3 11.7l6 6-1.6 1.6c-1.7 1.7-4.6 1.9-6.6.6l-1.6-1.1 1.3-1.3c1-1 1-2.6 0-3.6z" fill="currentColor" fill-opacity=".7"/><path d="M14.5 3.5l6 6" stroke="#000" stroke-opacity=".25" stroke-width="1.6"/><path d="M19 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z" fill="currentColor"/>'),
+  // bayraq (Səyahət)
+  journey: F('<path d="M5 21.5V3" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M6 3.5c3.2-1.9 5.8 1.7 9 0s4.2-1 5.8-.2v9.4c-1.6-.8-2.6-1.5-5.8.2s-5.8-1.9-9 0z" fill="currentColor"/><path d="M9 7.5l1.2 2.3 2.5.4-1.8 1.7.4 2.5-2.3-1.2-2.3 1.2.4-2.5-1.8-1.7 2.5-.4z" fill="#000" fill-opacity=".28"/>'),
   // kubok
   trophy: F('<path d="M7 3h10v6.5a5 5 0 0 1-10 0z" fill="currentColor"/><path d="M7 5H4a3.3 3.3 0 0 0 3.6 4.4M17 5h3a3.3 3.3 0 0 1-3.6 4.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M10.5 14h3v3.5h-3z" fill="currentColor"/><rect x="7" y="17.5" width="10" height="3.5" rx="1.2" fill="currentColor"/><path d="M9.5 5.2v4" stroke="#fff" stroke-opacity=".55" stroke-width="1.6" stroke-linecap="round"/>'),
 };

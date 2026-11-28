@@ -98,6 +98,21 @@ Fiqurları taxtaya sürüşdür, sıraları və sütunları doldur — partlası
   hamısı alınanda **həftəlik sandıq** (500 kristal + gücləndiricilər); gündəlik tapşırıqlarla qarışmır
 - Fasilə menyusunda **Qrafika** — oyun zamanı görünüşü (temanı) dəyişmək
 
+### Səyahət (səviyyələr xəritəsi)
+- **8 dünya × 15 səviyyə = 120 səviyyə**, hər dünyanın öz teması: Prizma vadisi, Mirvari sahili, Buz zirvəsi,
+  Sakura bağı, Neon şəhər, Vulkan, Şimal işığı, Qalaktika; 5 və 10-cu səviyyələr **çətin**, 15-ci **boss**
+- **Hədəflər:** xal, xətt, rəngli **kristal** (bəzi fiqurlar kristalla gəlir), **buz** (2 zərbə: çatlayır → sınır),
+  **daş**, geri sayan **bomba** (sıfıra çatmamış xəttini təmizlə); boss səviyyələrində 2-3 hədəf birlikdə
+- **Gediş limiti və 3 ulduz:** ulduzlar qənaət olunan gedişlərə görədir; qələbədə qalan gedişlər fişənglə bonus xala çevrilir
+- Yeni mexanika ilk dəfə gələndə səviyyə onu tək başına və ipucu ilə öyrədir
+- **Mükafatlar:** səviyyə kristalı, hər 20 ulduzda **ulduz sandığı**, dünya bitəndə kolleksiya elementi
+  (lövhə görünüşü və ya effekt) + kristal
+- **Xilasetmə:** +5 gediş / yeni fiqurlar / bombanı söndür (kristalla); gücləndiricilər işləyir; yarımçıq səviyyə yadda qalır
+- **Ədalətli çətinlik:** səviyyələr deterministik generatorla yaranır (`levels.js`), gediş limitləri **bot ilə kalibrlənib**:
+  `node tools/calibrate-levels.mjs` hər səviyyəni 28 dəfə oynayır, çətin çıxanı yüngülləşdirir və `levels-data.js`-i yazır;
+  test hər səviyyənin limit daxilində keçilə bildiyini yoxlayır
+- Ulduzlar, sandıqlar və dünya mükafatları cihazlar arasında sinxronlaşır; uğur "Səyyah", gündəlik/həftəlik tapşırıqlarda Səyahət
+
 ### Gələcək üçün hazırlıq
 - `www/js/services/rewards.js` — bütün kristal/gücləndirici axını bir qatdan keçir;
   mükafatlı reklam (AdMob) və tətbiqdaxili alış üçün qoşulma yerləri qeyd olunub
@@ -160,6 +175,11 @@ www/                    ← oyunun özü (veb-tətbiq)
     game.js             oyun nəzarətçisi: toxunuş, xal, seriya, effektlər, yaddaş
     renderer.js         Canvas render mühərriki, blok üslubları, lövhə görünüşləri, sprit keşi
     effects.js          xətt təmizləmə effektlərinin hissəcik reseptləri
+    levels.js           Səyahət: dünyalar və deterministik səviyyə generatoru
+    levels-data.js      bot ilə kalibrlənmiş gediş limitləri (tools/calibrate-levels.mjs yaradır)
+    adventure.js        Səyahət qaydaları: kristal, buz, daş, bomba, ulduzlar (saf funksiyalar)
+    game-adv.js         Səyahət rejiminin oyun axını (qələbə, məğlubiyyət, xilasetmə, yaddaş)
+    ui-journey.js       xəritə, səviyyə girişi, HUD, qələbə/məğlubiyyət pəncərələri
     preview.js          kolleksiya önizləmələri (səhnə, effektin canlı nümayişi)
     particles.js        yüksək performanslı hissəcik sistemi
     board.js            taxta məntiqi (bit-maskalar)

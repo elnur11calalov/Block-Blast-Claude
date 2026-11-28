@@ -126,6 +126,8 @@ function enterGame() {
   ui.showScreen('game');
   ui.updateBoosters();
   queueLayout();
+  // HUD hündürlüyü rejimə görə dəyişir (Səyahət paneli) — yerləşməni bir az sonra yenidən yoxla
+  setTimeout(queueLayout, 60);
 }
 
 // Klassik yarımçıq oyunu bitir (yaddaşdakı gündəlik oyuna toxunmadan)
@@ -167,6 +169,23 @@ const handlers = {
       });
     } else ui.openDailyDone();
   },
+  // Səyahət: səviyyəni başlat (resume — yaddaşdakı yarımçıq oyun)
+  playAdv(n, resume = false) {
+    if (game.mode === 'classic' && game.state === 'play') game.save();
+    if (resume && game.hasSave('adv') && game.savedAdvLevel() === n) game.resumeSaved('adv');
+    else {
+      game.clearSave('adv');
+      game.newGame('adv', n);
+    }
+    enterGame();
+  },
+  // Səyahət xəritəsinə qayıt
+  advMap() {
+    game.quitToMenu();
+    app.dataset.mode = 'classic';
+    ui.updateAdvHud();
+    ui.showScreen('journey');
+  },
   // Oyun sonundan "Yenidən oyna" — klassik rejimdə (gündəlik çağırış təkrarlanmır)
   playAgain() {
     game.newGame('classic');
@@ -177,6 +196,13 @@ const handlers = {
       ui.toast(t('dailyOneTry'));
       return;
     }
+    if (game.mode === 'adv') {
+      const n = game.level.n;
+      game.advGiveUp();
+      game.newGame('adv', n);
+      enterGame();
+      return;
+    }
     game.abandon();
     game.newGame('classic');
     enterGame();
@@ -185,6 +211,11 @@ const handlers = {
     game.revive();
   },
   home() {
+    // Səyahətdən çıxanda xəritəyə qayıdılır (oyun yadda saxlanılır)
+    if (game.mode === 'adv' && ui.screen === 'game') {
+      handlers.advMap();
+      return;
+    }
     game.quitToMenu();
     ui.showScreen('home');
   },

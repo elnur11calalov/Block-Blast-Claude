@@ -1127,11 +1127,218 @@ export class Renderer {
     if (alpha !== 1) ctx.globalAlpha = 1;
   }
 
-  drawPiece(shape, ci, x, y, s, scale = 1, alpha = 1) {
+  drawPiece(shape, ci, x, y, s, scale = 1, alpha = 1, gem = -1) {
     // x,y = fiqurun sol-yuxarı küncü; s = xana ölçüsü
     for (const [cx, cy] of shape.cells) {
       this.drawBlock(ci, x + cx * s, y + cy * s, s, scale, alpha);
     }
+    // Səyahət: fiqurla gələn kristal
+    if (gem >= 0 && shape.cells[gem]) {
+      const [cx, cy] = shape.cells[gem];
+      const ss = s * scale;
+      this.drawGemOverlay(ci, x + cx * s + (s - ss) / 2, y + cy * s + (s - ss) / 2, ss, alpha);
+    }
+  }
+
+  // ─── Səyahət maneələri (sprit keşi ilə) ───
+  _sp(key, s, draw) {
+    const k = key + '_' + Math.round(s * 4);
+    let c = this.cache.get(k);
+    if (c) return c;
+    const d = this.dpr;
+    c = makeCanvas(s * d, s * d);
+    const ctx = c.getContext('2d');
+    ctx.scale(d, d);
+    draw(ctx, s);
+    this.cache.set(k, c);
+    return c;
+  }
+
+  drawGemOverlay(ci, x, y, s, alpha = 1) {
+    const col = this.colorOf(ci);
+    const img = this._sp('gm' + ci, this.baseSize(s), (ctx, S) => {
+      const p = (fx, fy) => [S * fx, S * fy];
+      const pts = [p(0.22, 0.36), p(0.36, 0.2), p(0.64, 0.2), p(0.78, 0.36), p(0.5, 0.82)];
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,0.45)';
+      ctx.shadowBlur = S * 0.08;
+      ctx.shadowOffsetY = S * 0.03;
+      ctx.beginPath();
+      pts.forEach(([a, b], i) => (i ? ctx.lineTo(a, b) : ctx.moveTo(a, b)));
+      ctx.closePath();
+      const g = ctx.createLinearGradient(0, S * 0.2, 0, S * 0.82);
+      g.addColorStop(0, '#ffffff');
+      g.addColorStop(0.35, mix(col, 'w', 0.55));
+      g.addColorStop(1, mix(col, 'k', 0.15));
+      ctx.fillStyle = g;
+      ctx.fill();
+      ctx.restore();
+      ctx.lineWidth = Math.max(1, S * 0.035);
+      ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(S * 0.22, S * 0.36);
+      ctx.lineTo(S * 0.78, S * 0.36);
+      ctx.moveTo(S * 0.4, S * 0.36);
+      ctx.lineTo(S * 0.5, S * 0.82);
+      ctx.lineTo(S * 0.6, S * 0.36);
+      ctx.moveTo(S * 0.36, S * 0.2);
+      ctx.lineTo(S * 0.4, S * 0.36);
+      ctx.moveTo(S * 0.64, S * 0.2);
+      ctx.lineTo(S * 0.6, S * 0.36);
+      ctx.lineWidth = Math.max(0.8, S * 0.02);
+      ctx.strokeStyle = mixA(col, '#000000', 0.4, 0.55);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.95)';
+      ctx.beginPath();
+      ctx.arc(S * 0.37, S * 0.29, S * 0.035, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    if (alpha !== 1) this.ctx.globalAlpha = alpha;
+    this.ctx.drawImage(img, x, y, s, s);
+    if (alpha !== 1) this.ctx.globalAlpha = 1;
+  }
+
+  drawIceOverlay(hp, x, y, s) {
+    const img = this._sp('ice' + hp, this.baseSize(s), (ctx, S) => {
+      const r = S * 0.18;
+      rr(ctx, S * 0.03, S * 0.03, S * 0.94, S * 0.94, r);
+      const g = ctx.createLinearGradient(0, 0, S, S);
+      g.addColorStop(0, 'rgba(235,250,255,0.78)');
+      g.addColorStop(0.5, 'rgba(170,225,255,0.5)');
+      g.addColorStop(1, 'rgba(120,200,255,0.65)');
+      ctx.fillStyle = g;
+      ctx.fill();
+      ctx.lineWidth = S * 0.07;
+      ctx.strokeStyle = 'rgba(255,255,255,0.92)';
+      ctx.stroke();
+      ctx.save();
+      ctx.clip();
+      ctx.fillStyle = 'rgba(255,255,255,0.45)';
+      ctx.beginPath();
+      ctx.moveTo(S * 0.1, S * 0.55);
+      ctx.lineTo(S * 0.55, S * 0.1);
+      ctx.lineTo(S * 0.72, S * 0.1);
+      ctx.lineTo(S * 0.1, S * 0.72);
+      ctx.fill();
+      ctx.restore();
+      if (hp <= 1) {
+        ctx.strokeStyle = 'rgba(30,80,140,0.75)';
+        ctx.lineWidth = Math.max(1, S * 0.035);
+        ctx.beginPath();
+        ctx.moveTo(S * 0.5, S * 0.06);
+        ctx.lineTo(S * 0.44, S * 0.32);
+        ctx.lineTo(S * 0.6, S * 0.5);
+        ctx.lineTo(S * 0.38, S * 0.7);
+        ctx.lineTo(S * 0.46, S * 0.94);
+        ctx.moveTo(S * 0.6, S * 0.5);
+        ctx.lineTo(S * 0.92, S * 0.58);
+        ctx.moveTo(S * 0.44, S * 0.32);
+        ctx.lineTo(S * 0.1, S * 0.24);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+        ctx.lineWidth = Math.max(0.7, S * 0.015);
+        ctx.stroke();
+      }
+    });
+    this.ctx.drawImage(img, x, y, s, s);
+  }
+
+  drawStone(x, y, s, scale = 1) {
+    const img = this._sp('stone', this.baseSize(s), (ctx, S) => {
+      ctx.beginPath();
+      const pts = [[0.1, 0.24], [0.3, 0.06], [0.7, 0.05], [0.93, 0.22], [0.95, 0.72], [0.74, 0.95], [0.26, 0.94], [0.06, 0.7]];
+      pts.forEach(([a, b], i) => (i ? ctx.lineTo(S * a, S * b) : ctx.moveTo(S * a, S * b)));
+      ctx.closePath();
+      const g = ctx.createRadialGradient(S * 0.35, S * 0.3, S * 0.05, S * 0.5, S * 0.5, S * 0.7);
+      g.addColorStop(0, '#c3c8d2');
+      g.addColorStop(0.55, '#8a909e');
+      g.addColorStop(1, '#565b67');
+      ctx.fillStyle = g;
+      ctx.fill();
+      ctx.lineWidth = Math.max(1, S * 0.04);
+      ctx.strokeStyle = 'rgba(30,32,40,0.55)';
+      ctx.stroke();
+      ctx.save();
+      ctx.clip();
+      ctx.fillStyle = 'rgba(255,255,255,0.22)';
+      ctx.fillRect(0, 0, S, S * 0.22);
+      for (const [a, b, r] of [[0.3, 0.55, 0.06], [0.66, 0.36, 0.05], [0.6, 0.74, 0.07], [0.42, 0.32, 0.035]]) {
+        ctx.fillStyle = 'rgba(40,42,52,0.35)';
+        ctx.beginPath();
+        ctx.arc(S * a, S * b, S * r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+      ctx.strokeStyle = 'rgba(30,32,40,0.6)';
+      ctx.lineWidth = Math.max(0.8, S * 0.025);
+      ctx.beginPath();
+      ctx.moveTo(S * 0.18, S * 0.4);
+      ctx.lineTo(S * 0.34, S * 0.46);
+      ctx.lineTo(S * 0.42, S * 0.62);
+      ctx.stroke();
+    });
+    const ss = s * scale;
+    this.ctx.drawImage(img, x + (s - ss) / 2, y + (s - ss) / 2, ss, ss);
+  }
+
+  drawBomb(x, y, s, timer, now, scale = 1) {
+    const img = this._sp('bomb', this.baseSize(s), (ctx, S) => {
+      const cx = S * 0.48;
+      const cy = S * 0.56;
+      const R = S * 0.36;
+      const g = ctx.createRadialGradient(cx - R * 0.35, cy - R * 0.4, R * 0.05, cx, cy, R);
+      g.addColorStop(0, '#6f7086');
+      g.addColorStop(0.5, '#2c2d3a');
+      g.addColorStop(1, '#0d0d14');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(cx, cy, R, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#3a3b4a';
+      rr(ctx, cx + R * 0.35, cy - R * 1.15, R * 0.45, R * 0.4, R * 0.08);
+      ctx.fill();
+      ctx.strokeStyle = '#c8a46a';
+      ctx.lineWidth = Math.max(1, S * 0.045);
+      ctx.beginPath();
+      ctx.moveTo(cx + R * 0.6, cy - R * 1.1);
+      ctx.quadraticCurveTo(cx + R * 1.0, cy - R * 1.6, cx + R * 1.2, cy - R * 1.2);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.35)';
+      ctx.beginPath();
+      ctx.ellipse(cx - R * 0.38, cy - R * 0.42, R * 0.22, R * 0.13, -0.6, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    const ctx = this.ctx;
+    const ss = s * scale;
+    const urgent = timer <= 3;
+    if (urgent) {
+      const pulse = 0.5 + 0.5 * Math.sin(now * 0.012);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.35 + 0.4 * pulse;
+      const gl = this.glow(1);
+      ctx.drawImage(gl, x - s * 0.35, y - s * 0.35, s * 1.7, s * 1.7);
+      ctx.restore();
+    }
+    ctx.drawImage(img, x + (s - ss) / 2, y + (s - ss) / 2, ss, ss);
+    // fitil qığılcımı
+    const sp = 0.6 + 0.4 * Math.sin(now * 0.03);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = sp;
+    const st = this.particleSprite(3, 3);
+    ctx.drawImage(st, x + s * 0.78 - s * 0.22, y + s * 0.12 - s * 0.22, s * 0.44, s * 0.44);
+    ctx.restore();
+    // geri sayım
+    ctx.font = `900 ${Math.round(s * 0.42)}px Nunito, system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = Math.max(2, s * 0.08);
+    ctx.strokeStyle = 'rgba(0,0,0,0.75)';
+    ctx.strokeText(String(timer), x + s * 0.48, y + s * 0.59);
+    ctx.fillStyle = urgent ? '#ff5a5a' : '#ffffff';
+    ctx.fillText(String(timer), x + s * 0.48, y + s * 0.59);
   }
 
   cellToXY(i) {
@@ -1182,6 +1389,7 @@ export class Renderer {
 
     // Bloklar
     const colors = g.board.colors;
+    const adv = g.mode === 'adv' ? g.advL : null;
     for (let i = 0; i < 64; i++) {
       let ci = colors[i];
       if (!ci) continue;
@@ -1202,7 +1410,18 @@ export class Renderer {
         hl = true;
       }
       if (overT >= 0 && overT > (x + y) * 0.035) ci = GRAY;
+      const kind = adv ? adv.kind[i] : 0;
+      if (kind === 3) {
+        this.drawStone(px, py, cell, scale);
+        continue;
+      }
+      if (kind === 4) {
+        this.drawBomb(px, py, cell, adv.timer[i], now, scale);
+        continue;
+      }
       this.drawBlock(ci, px, py, cell, scale);
+      if (kind === 1) this.drawGemOverlay(ci, px, py, cell);
+      else if (kind === 2) this.drawIceOverlay(adv.hp[i], px, py, cell);
       if (hl) {
         ctx.globalCompositeOperation = 'lighter';
         ctx.globalAlpha = 0.18 + 0.14 * Math.sin(now * 0.012);
@@ -1389,7 +1608,7 @@ export class Renderer {
           const tr = this.trayPieceRect(i, p.shape, trayCell);
           const x = rt.x0 + (tr.x - rt.x0) * e;
           const y = rt.y0 + (tr.y - rt.y0) * e;
-          this.drawPiece(p.shape, p.color, x, y, s);
+          this.drawPiece(p.shape, p.color, x, y, s, 1, 1, p.gem ?? -1);
           continue;
         }
       }
@@ -1398,7 +1617,7 @@ export class Renderer {
       const r = this.trayPieceRect(i, p.shape, trayCell);
       const cx = r.x + (p.shape.w * trayCell) / 2;
       const cy = r.y + (p.shape.h * trayCell) / 2;
-      this.drawPiece(p.shape, p.fits === false ? GRAY : p.color, cx - (p.shape.w * s) / 2, cy - (p.shape.h * s) / 2, s, 1, alpha);
+      this.drawPiece(p.shape, p.fits === false ? GRAY : p.color, cx - (p.shape.w * s) / 2, cy - (p.shape.h * s) / 2, s, 1, alpha, p.gem ?? -1);
     }
   }
 
@@ -1422,7 +1641,7 @@ export class Renderer {
       ctx.fill();
     }
     ctx.globalAlpha = 1;
-    this.drawPiece(p.shape, p.color, x, y, s);
+    this.drawPiece(p.shape, p.color, x, y, s, 1, 1, p.gem ?? -1);
   }
 
   drawTexts(fx, now) {

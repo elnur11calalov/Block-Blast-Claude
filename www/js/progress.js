@@ -374,6 +374,42 @@ class Progress {
     if (this.m.markDailyAttempt(key)) this._touch();
   }
 
+  // ─── Səyahət ───
+  advStars(n) {
+    return this.m.advStars(n);
+  }
+  setAdvStars(n, stars) {
+    const prev = this.m.setAdvStars(n, stars);
+    if (stars > prev) this._touch('adv');
+    return prev;
+  }
+  advTotalStars() {
+    return this.m.advTotalStars();
+  }
+  advMaxLevel() {
+    return this.m.advMaxLevel();
+  }
+  // Növbəti oynanılacaq səviyyə
+  advCurrent() {
+    return this.m.advMaxLevel() + 1;
+  }
+  advChestClaimed(k) {
+    return this.m.advChestClaimed(k);
+  }
+  claimAdvChest(k) {
+    const ok = this.m.claimAdvChest(k);
+    if (ok) this._touch('adv');
+    return ok;
+  }
+  advWorldClaimed(w) {
+    return this.m.advWorldClaimed(w);
+  }
+  claimAdvWorld(w) {
+    const ok = this.m.claimAdvWorld(w);
+    if (ok) this._touch('adv');
+    return ok;
+  }
+
   // ─── Uğurlar (achievements.js idarə edir) ───
   achUnlocked(id) {
     return this.m.achUnlocked(id);

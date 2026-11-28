@@ -147,6 +147,8 @@ async function scenarioTwoDevices(b) {
     progress.select('board', 'wood');
     progress.buy('effect', 'hearts');
     progress.select('effect', 'hearts');
+    progress.setAdvStars(1, 3);
+    progress.setAdvStars(2, 2);
     const wt = progress.weekly().list.find((m) => !['score', 'combo'].includes(m.type)).type;
     window.__wt = wt;
     progress.missionEvent(wt, 1);
@@ -159,10 +161,11 @@ async function scenarioTwoDevices(b) {
     const { progress, game } = window.__prizma;
     const k = (await import('./js/generator.js')).dailyKey();
     const audio = (await import('./js/audio.js')).audio;
-    return { sound: progress.sound, pack: audio.packId, owns: progress.ownsSound('zen'), wk: progress.weekly().list.find((m) => m.type === wt).progress, attempted: progress.dailyAttempted(k), st: game.dailyState(), again: game.newGame('daily'), board: progress.board, skin: game.renderer.boardSkin, effect: progress.effect, gfx: game.effect };
+    return { sound: progress.sound, pack: audio.packId, owns: progress.ownsSound('zen'), wk: progress.weekly().list.find((m) => m.type === wt).progress, attempted: progress.dailyAttempted(k), st: game.dailyState(), again: game.newGame('daily'), board: progress.board, skin: game.renderer.boardSkin, effect: progress.effect, gfx: game.effect, adv: [progress.advStars(1), progress.advStars(2), progress.advCurrent()] };
   }, await A.evaluate(() => window.__wt));
   check(s4.owns && s4.sound === 'zen' && s4.pack === 'zen', `B: A-nın aldığı səs paketi gəldi və tətbiq olundu (${s4.sound}/${s4.pack})`);
   check(s4.wk === 1, `B: həftəlik tapşırıq irəliləyişi gəldi (${s4.wk})`);
+  check(s4.adv.join() === '3,2,3', `B: Səyahət ulduzları və cari səviyyə gəldi (${s4.adv.join()})`);
   check(s4.board === 'wood' && s4.skin === 'wood' && s4.effect === 'hearts' && s4.gfx === 'hearts', `B: lövhə görünüşü və effekt gəldi və tətbiq olundu (${s4.skin}/${s4.gfx})`);
   check(s4.attempted && s4.st === 'done' && s4.again === false, `B: A-da başlanan gündəlik cəhd B-də ikinci cəhdə imkan vermir (${s4.st})`);
   await A.evaluate(() => window.__prizma.game.clearSave('daily'));

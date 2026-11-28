@@ -50,6 +50,7 @@ Firestore sənədi `users/{uid}`:
 | Seçilmiş tema, səs paketi, lövhə, effekt, ad, avatar | `lw.<key> = [dəyər, vaxt]` (`theme`, `sound`, `board`, `effect`, `name`, `avatar`) | **son yazan qalib** (vaxt möhürü; bərabərlikdə dəyərin sətir müqayisəsi) | istifadəçi seçimi |
 | Gündəlik hədiyyə | `dl = { last, streak }` | ən son `last` tarixi qalib; bərabərlikdə böyük `streak` | bir gündə iki dəfə alınmır |
 | Gündəlik tapşırıqlar | `ms = { day, g, list, p, cl }` | ən son gün; kanonik siyahı ən tez yaradılandan (`g`); irəliləyiş: cəm (`score`, `combo` — maksimum); "alındı" — hər hansı cihazda alınıbsa | |
+| Səyahət | `av = { s: {səviyyə: ulduz}, c: [sandıq], w: [dünya] }` | ulduzlar — hər səviyyə üçün maksimum; sandıq/dünya — birləşmə | açılmış səviyyə = ən yüksək keçilən + 1 |
 | Həftəlik tapşırıqlar | `wk = { day, g, list, p, cl, ch }` (`day` — həftənin bazar ertəsi, yerli vaxt) | gündəlik tapşırıqlarla eyni qaydalar; sandıq (`ch`) — hər hansı cihazda açılıbsa açılıb | alınan həftəlik tapşırıqlar `st.weekly` sayğacında (uğur üçün) |
 | Pulsuz dirçəliş günü | `rv` | ən son tarix | |
 | Təlimat keçilib | `tu` | VƏ YA (OR) | |

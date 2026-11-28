@@ -12,6 +12,7 @@ import { t } from './i18n.js';
 import { rewards } from './services/rewards.js';
 import { leaderboard } from './services/leaderboard.js';
 import { burst } from './effects.js';
+import { installAdventure, ADV_SAVE_KEY } from './game-adv.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const DAILY_SAVE_KEY = 'prizma.save.daily.v1';
@@ -218,7 +219,7 @@ export class Game {
   // ─── Oyun axını ───
   // Rejimlər: 'classic' (adaptiv generator) və 'daily' (hamı üçün eyni ardıcıllıq)
   _saveKey(mode = this.mode) {
-    return mode === 'daily' ? DAILY_SAVE_KEY : SAVE_KEY;
+    return mode === 'daily' ? DAILY_SAVE_KEY : mode === 'adv' ? ADV_SAVE_KEY : SAVE_KEY;
   }
 
   get isDaily() {
@@ -228,6 +229,7 @@ export class Game {
   hasSave(mode = 'classic') {
     const s = storage.get(this._saveKey(mode));
     if (!s || !s.board || !s.tray) return false;
+    if (mode === 'adv') return !!(s.adv && s.adv.level);
     // gündəlik oyun yalnız həmin gün davam etdirilə bilər
     return mode !== 'daily' || s.dailyKey === dailyKey();
   }
@@ -241,10 +243,12 @@ export class Game {
 
   // Bu rejimin rekordu (HUD və "yeni rekord" üçün)
   modeBest() {
+    if (this.mode === 'adv') return 0;
     return this.isDaily ? progress.dailyBest(this.dailyKey) : progress.best;
   }
 
-  newGame(mode = 'classic') {
+  // mode: 'classic' | 'daily' | 'adv' (levelN — Səyahət səviyyəsi)
+  newGame(mode = 'classic', levelN = 1) {
     // Bugünkü gündəlik cəhd artıq istifadə olunubsa — ikinci cəhd yoxdur
     if (mode === 'daily' && progress.dailyAttempted(dailyKey())) return false;
     this._cancelTimers();
@@ -258,6 +262,7 @@ export class Game {
     }
     this.finished = false;
     this.board.reset();
+    if (mode === 'adv') this._advSetup(levelN);
     this.score = 0;
     this.displayScore = 0;
     this.combo = 0;
@@ -328,9 +333,12 @@ export class Game {
       this.seq = new SequenceGenerator(dailySeed(this.dailyKey));
       this.setIndex = s.setIndex || 0;
     }
+    const advFailed = mode === 'adv' ? this._advLoad(s.adv) : null;
     this.finished = false;
     this.board.load(s.board);
-    this.tray = (s.tray || []).map((p) => (p && SHAPE_BY_ID[p.id] ? { shape: SHAPE_BY_ID[p.id], color: p.color, used: !!p.used, fits: true } : null));
+    this.tray = (s.tray || []).map((p) =>
+      p && SHAPE_BY_ID[p.id] ? { shape: SHAPE_BY_ID[p.id], color: p.color, used: !!p.used, fits: true, ...(p.gem !== undefined && p.gem !== null ? { gem: p.gem } : {}) } : null
+    );
     while (this.tray.length < 3) this.tray.push(null);
     this.score = s.score || 0;
     this.displayScore = this.score;
@@ -363,19 +371,27 @@ export class Game {
     this.ui.updateCombo(this.combo, this.comboLife);
     this.ui.updateBest(Math.max(this.modeBest(), this.score));
     this.kick();
+    // Səyahətdə uduzma pəncərəsində çıxılıbsa — həmin pəncərə yenidən açılır
+    if (advFailed) {
+      this.advFailReason = advFailed;
+      this.state = 'advfail';
+      setTimeout(() => this.ui.showAdvFail({ reason: advFailed, level: this.level }), 400);
+      return;
+    }
     if (!this._anyFits()) this._triggerGameOver(300);
   }
 
   save() {
     // Bitmiş oyun (dirçəlişsiz) yaddaşa yazılmır — gündəlik cəhd təkrar açılmasın
-    if (this.state !== 'play' || this.finished) return;
+    if ((this.state !== 'play' && this.state !== 'advfail') || this.finished) return;
     storage.set(this._saveKey(), {
       v: 1,
       mode: this.mode,
       dailyKey: this.isDaily ? this.dailyKey : undefined,
       setIndex: this.isDaily ? this.setIndex : undefined,
       board: this.board.serialize(),
-      tray: this.tray.map((p) => (p ? { id: p.shape.id, color: p.color, used: p.used } : null)),
+      tray: this.tray.map((p) => (p ? { id: p.shape.id, color: p.color, used: p.used, gem: p.gem } : null)),
+      adv: this.mode === 'adv' ? this._advSaveData() : undefined,
       score: this.score,
       combo: this.combo,
       comboLife: this.comboLife,
@@ -417,8 +433,10 @@ export class Game {
   _refill(initial = false, easy = false) {
     const set = this.isDaily
       ? this.seq.set(this.setIndex++)
-      : this.gen.generate(this.board.rows, { score: this.score, movesSinceClear: this.since, combo: this.combo }, easy);
-    this.tray = set.map((p) => ({ shape: p.shape, color: p.color, used: false, fits: true }));
+      : this.mode === 'adv'
+        ? this._advRefill(easy)
+        : this.gen.generate(this.board.rows, { score: this.score, movesSinceClear: this.since, combo: this.combo }, easy);
+    this.tray = set.map((p) => ({ shape: p.shape, color: p.color, used: false, fits: true, ...(p.gem !== undefined ? { gem: p.gem } : {}) }));
     const now = performance.now() + (initial ? 120 : 60);
     this.fx.trayAppear = [now, now + 70, now + 140];
     this.fx.trayReturn = [null, null, null];
@@ -657,10 +675,13 @@ export class Game {
       pendingCoins: this.pendingCoins,
       moves: this.moves,
       linesGame: this.linesGame,
+      adv: this.mode === 'adv' ? this._advSnap() : null,
     };
 
     p.used = true;
+    if (this.mode === 'adv') this._advBeforePlace(p, x, y);
     const res = this.board.place(p.shape, x, y, p.color);
+    if (this.mode === 'adv') this._advResolve(res, now);
     for (const i of res.placed) this.fx.pop[i] = now;
     this.score += p.shape.size;
     progress.stat('blocks', p.shape.size);
@@ -775,6 +796,13 @@ export class Game {
     }
     if (this.score > this.modeBest()) this.ui.updateBest(this.score);
 
+    // Səyahət: gediş, hədəflər, bombalar
+    if (this.mode === 'adv' && this._advAfterMove(res)) {
+      this.ui.updateBoosters();
+      this.kick();
+      return;
+    }
+
     // Səbəti yenilə
     if (this.tray.every((q) => !q || q.used)) {
       this._refill();
@@ -790,6 +818,14 @@ export class Game {
 
   // ─── Oyun sonu ───
   _triggerGameOver(delay) {
+    if (this.mode === 'adv') {
+      // Səyahət: yer qalmadı — xilasetmə təklifi
+      this.state = 'ending';
+      const id = this.gameId;
+      clearTimeout(this._overT);
+      this._overT = setTimeout(() => id === this.gameId && this._advFail('jam'), delay);
+      return;
+    }
     this.state = 'ending';
     this.drag = null;
     this.preview = null;
@@ -962,6 +998,7 @@ export class Game {
     this.pendingCoins = s.pendingCoins;
     this.moves = s.moves;
     this.linesGame = s.linesGame;
+    if (s.adv && this.mode === 'adv') this._advRestore(s.adv);
     this.undoSnap = null;
     this.fx.clearing.length = 0;
     this.fx.beams.length = 0;
@@ -971,6 +1008,7 @@ export class Game {
     this.fx.trayAppear = this.tray.map((p, i) => (p && !p.used ? now + i * 50 : 0));
     this._updateFits();
     this.ui.updateCombo(this.combo, this.comboLife);
+    if (this.mode === 'adv') this.ui.updateAdvHud && this.ui.updateAdvHud();
     audio.undo();
     haptics.medium();
     this.save();
@@ -1018,8 +1056,10 @@ export class Game {
       return;
     }
     this.undoSnap = null;
-    const cleared = this.board.blast(bx, by, 1);
+    let cleared = this.board.blast(bx, by, 1);
     const now = performance.now();
+    // Səyahət: bomba gücləndiricisi də kristal toplayır, buzu çatladır, bombanı söndürür
+    if (this.mode === 'adv') cleared = this._advResolve({ cleared }, now).removed;
     for (const c of cleared) {
       const cx = c.i % GRID;
       const cy = (c.i / GRID) | 0;
@@ -1036,6 +1076,7 @@ export class Game {
       P.spawn(P_SPARK, x, y, Math.cos(a) * sp, Math.sin(a) * sp, rand(0.3, 0.7), L.cell * rand(0.6, 1.2), k % 2 ? 2 : 1, 0, 3);
     }
     this.score += cleared.length * 5;
+    if (this.mode === 'adv') this._advAfterBooster();
     this._shake(12, 450);
     audio.bomb();
     haptics.bomb();
@@ -1049,3 +1090,5 @@ export class Game {
     this.kick();
   }
 }
+
+installAdventure(Game);

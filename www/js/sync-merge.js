@@ -9,7 +9,7 @@ import { xpForLevel } from './config.js';
 // Hər hesabın başlanğıc hədiyyəsi (replika başına deyil, hesab başına bir dəfə)
 export const BASE = Object.freeze({ coins: 150, boosters: { undo: 2, bomb: 1, refresh: 2 } });
 export const BOOSTER_IDS = ['undo', 'bomb', 'refresh'];
-export const ADD_STATS = ['games', 'totalScore', 'lines', 'perfect', 'blocks', 'time', 'moves', 'clears', 'friends', 'weekly'];
+export const ADD_STATS = ['games', 'totalScore', 'lines', 'perfect', 'blocks', 'time', 'moves', 'clears', 'friends', 'weekly', 'advwins'];
 export const MAX_STATS = ['best', 'bestCombo', 'maxLines', 'maxLinesGame', 'longestGame'];
 // Son oyunlar: hər replikada ən çox bu qədər, birləşmiş görünüşdə də bu qədər
 export const RECENT_MAX = 30;
@@ -47,9 +47,11 @@ export function emptyReplica(epoch = 0, now = Date.now()) {
     b: { undo: { e: 0, s: 0 }, bomb: { e: 0, s: 0 }, refresh: { e: 0, s: 0 } },
     xp: 0,
     lr: 1,
-    st: { games: 0, totalScore: 0, lines: 0, perfect: 0, blocks: 0, time: 0, moves: 0, clears: 0, friends: 0, weekly: 0 },
+    st: { games: 0, totalScore: 0, lines: 0, perfect: 0, blocks: 0, time: 0, moves: 0, clears: 0, friends: 0, weekly: 0, advwins: 0 },
     mx: { best: 0, bestCombo: 0, maxLines: 0, maxLinesGame: 0, longestGame: 0 },
     th: ['prism'],
+    // Səyahət: səviyyə → ulduz (maksimum), açılmış ulduz sandıqları, mükafatı alınmış dünyalar
+    av: { s: {}, c: [], w: [] },
     // Səs paketləri, lövhə görünüşləri, effektlər (açılanlar — artan çoxluqlar)
     sp: ['prism'],
     bs: ['theme'],
@@ -125,6 +127,28 @@ function sanitizeMissions(m, max) {
   return out;
 }
 
+function intList(v, max, hi) {
+  if (!Array.isArray(v)) return [];
+  const out = [];
+  for (const x of v) if (Number.isInteger(x) && x >= 0 && x <= hi && !out.includes(x)) out.push(x);
+  return out.slice(-max);
+}
+export function sanitizeAdv(a) {
+  const out = { s: {}, c: intList(a.c, 500, 9999), w: intList(a.w, 200, 9999) };
+  if (a.s && typeof a.s === 'object' && !Array.isArray(a.s)) {
+    let n = 0;
+    for (const k of Object.keys(a.s)) {
+      if (!/^\d{1,4}$/.test(k) || +k < 1 || n >= 3000) continue;
+      const v = Number(a.s[k]);
+      if (Number.isInteger(v) && v >= 1 && v <= 3) {
+        out.s[k] = v;
+        n++;
+      }
+    }
+  }
+  return out;
+}
+
 // Buluddan gələn (etibarsız ola biləcək) replikanı təmizlə
 export function sanitizeReplica(r) {
   const out = emptyReplica(0, 0);
@@ -157,6 +181,7 @@ export function sanitizeReplica(r) {
   if (r.dy) out.dy = { d: dateStr(r.dy.d), b: Math.floor(num(r.dy.b, 1e8)) };
   out.dd = dateList(r.dd, 400);
   out.da = dateList(r.da, 60);
+  if (r.av && typeof r.av === 'object') out.av = sanitizeAdv(r.av);
   out.au = idList(r.au, 300);
   out.ac = idList(r.ac, 300);
   out.rv = dateStr(r.rv);
@@ -172,9 +197,10 @@ export function emptyAgg() {
     b: { undo: { e: 0, s: 0 }, bomb: { e: 0, s: 0 }, refresh: { e: 0, s: 0 } },
     xp: 0,
     lr: 1,
-    st: { games: 0, totalScore: 0, lines: 0, perfect: 0, blocks: 0, time: 0, moves: 0, clears: 0, friends: 0, weekly: 0 },
+    st: { games: 0, totalScore: 0, lines: 0, perfect: 0, blocks: 0, time: 0, moves: 0, clears: 0, friends: 0, weekly: 0, advwins: 0 },
     mx: { best: 0, bestCombo: 0, maxLines: 0, maxLinesGame: 0, longestGame: 0 },
     th: new Set(['prism']),
+    av: { s: {}, c: new Set(), w: new Set() },
     sp: new Set(['prism']),
     bs: new Set(['theme']),
     ef: new Set(['classic']),
@@ -223,6 +249,7 @@ export function addToAgg(agg, r) {
   agg.dy = mergeDaily(agg.dy, r.dy);
   for (const d of r.dd) agg.dd.add(d);
   for (const d of r.da) agg.da.add(d);
+  mergeAdvInto(agg.av, r.av);
   for (const a of r.au) agg.au.add(a);
   for (const a of r.ac) agg.ac.add(a);
   if (r.rv && (!agg.rv || r.rv > agg.rv)) agg.rv = r.rv;
@@ -256,11 +283,21 @@ export function combineAgg(a, b) {
   out.dy = mergeDaily(a.dy, b.dy);
   out.dd = new Set([...a.dd, ...b.dd]);
   out.da = new Set([...a.da, ...b.da]);
+  mergeAdvInto(out.av, a.av);
+  mergeAdvInto(out.av, b.av);
   out.au = new Set([...a.au, ...b.au]);
   out.ac = new Set([...a.ac, ...b.ac]);
   out.rv = [a.rv, b.rv].filter(Boolean).sort().pop() || null;
   out.tu = a.tu || b.tu;
   return out;
+}
+
+// Səyahət: ulduzlar — hər səviyyə üçün maksimum; sandıq/dünya — birləşmə
+function mergeAdvInto(dst, src) {
+  if (!src) return;
+  for (const k in src.s) if (!(dst.s[k] >= src.s[k])) dst.s[k] = src.s[k];
+  for (const c of src.c) dst.c.add(c);
+  for (const w of src.w) dst.w.add(w);
 }
 
 // Bugünkü rekord: ən son gün qalib, eyni gündə maksimum
