@@ -22,8 +22,12 @@ audio.setSfx(S.sfx);
 audio.musicOn = S.music;
 haptics.setEnabled(S.vibration);
 
-function applyTheme(id) {
+let appliedTheme = null;
+function applyTheme(id, force = false) {
   const th = THEME_BY_ID[id] || THEME_BY_ID.prism;
+  // Eyni tema təkrar tətbiq olunmur (sinxron hadisələri ekranı titrətməsin)
+  if (!force && appliedTheme === th.id) return;
+  appliedTheme = th.id;
   const r = document.documentElement.style;
   r.setProperty('--bg1', th.bg[0]);
   r.setProperty('--bg2', th.bg[1]);
@@ -47,8 +51,8 @@ applyTheme(progress.theme);
 applyMotion(S.reducedMotion);
 progress.on((type) => {
   if (type === 'theme') applyTheme(progress.theme);
-  // Profil/hesab dəyişəndə (və ya başqa cihazdan məlumat gələndə) ana menyunu yenilə
-  if ((type === 'profile' || type === 'account' || type === 'cloud') && ui.screen === 'home' && !ui.hasModal()) ui.renderHome();
+  // Profil/hesab dəyişəndə (və ya başqa cihazdan məlumat gələndə) ana menyunun yalnız dəyişən hissələri yenilənir
+  if ((type === 'profile' || type === 'account' || type === 'cloud' || type === 'coins') && ui.screen === 'home') ui._updateHome();
   if (type === 'cloud') {
     ui.updateCoins();
     ui.updateBoosters();
@@ -223,6 +227,13 @@ async function boot() {
   relayout();
   app.classList.remove('booting');
   setTimeout(() => $('#splash') && $('#splash').remove(), 700);
+  // Dost dəvəti linki (veb): ?friend=KOD → Liderbord → Dostlar, kod hazır yazılmış
+  try {
+    const fc = new URLSearchParams(location.search).get('friend');
+    if (fc) setTimeout(() => ui.openLeaderboard('friends', fc), 900);
+  } catch {
+    /* sandbox */
+  }
   // Gündəlik hədiyyə avtomatik açılır
   if (progress.dailyStatus().available && progress.stats.games > 0) setTimeout(() => ui.openDaily(true), 700);
 }

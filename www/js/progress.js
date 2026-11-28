@@ -253,6 +253,15 @@ class Progress {
     this.emit('changed');
   }
 
+  recentGames() {
+    return this.m.recentGames();
+  }
+  recordGame(g) {
+    this.m.recordGame(g);
+    this.save();
+    this.emit('changed');
+  }
+
   get tutorialDone() {
     return this.m.tutorialDone;
   }

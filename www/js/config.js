@@ -4,7 +4,7 @@
 
 export const GRID = 8;
 export const SAVE_KEY = 'prizma.save.v1';
-export const VERSION = '1.1.1';
+export const VERSION = '1.2.0';
 
 // Fiqurlar: [ad, nümunə, çəki, səviyyə(tier)]
 // tier 0 = çox kiçik, 3 = böyük/çətin
@@ -78,8 +78,10 @@ export function lineScore(lines) {
   if (lines < LINE_SCORE.length) return LINE_SCORE[lines];
   return LINE_SCORE[LINE_SCORE.length - 1] + (lines - LINE_SCORE.length + 1) * 500;
 }
+// Seriya vurğusu x5-də dayanır (seriya 9+): liderbordda xalların ağlabatan həddi olsun
+export const MAX_COMBO_MULT = 5;
 export function comboMultiplier(combo) {
-  return combo <= 1 ? 1 : 1 + (combo - 1) * 0.5;
+  return combo <= 1 ? 1 : Math.min(MAX_COMBO_MULT, 1 + (combo - 1) * 0.5);
 }
 
 // ─── Gücləndiricilər ───

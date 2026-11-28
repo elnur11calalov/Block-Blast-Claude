@@ -289,6 +289,86 @@ async function scenarioDiagnostics(b) {
   await p.context().close();
 }
 
+// ── Liderbord və dostlar ──
+async function scenarioLeaderboard(b) {
+  log('\n── Liderbord: rekord, qonaq, dost kodu, ad yeniləməsi, silinmə ──');
+  const mk = (sub, name) => JSON.stringify({ sub, email: sub + '@example.com', email_verified: true, name });
+  const lbOf = (p) => (fn, ...args) => p.evaluate(async ([fn, args]) => { const m = await import('./js/services/leaderboard.js'); return m.leaderboard[fn](...args); }, [fn, args]);
+  const signIn = (p) => p.evaluate(async () => { window.__prizma.progress.setMeta('promptShown', true); const m = await import('./js/services/cloud-sync.js'); return m.cloud.signIn(); });
+
+  const A = await deviceWithPlugin(b, 'LA', `signInWithGoogle: async () => ({ credential: { idToken: ${JSON.stringify(mk('u-lb-a', 'Aysel Q'))} } })`);
+  await signIn(A);
+  // Oyun bitir → son oyunlar + liderbord (game.js inteqrasiyası)
+  await A.evaluate(() => { const g = window.__prizma.game; g.newGame(); Object.assign(g, { score: 5000, moves: 60, linesGame: 40, playTime: 120, startedAt: Date.now() - 200000 }); g._recordGame(); });
+  await A.waitForTimeout(2500);
+  const recent = await A.evaluate(() => window.__prizma.progress.recentGames());
+  check(recent.length === 1 && recent[0].s === 5000, 'A: oyun son oyunlar siyahısına düşdü');
+  check(await waitSynced(A), 'A: son oyunlarla birlikdə buluda sinxronlaşdı (Firestore formatı düzgündür)');
+  const LA = lbOf(A);
+  let top = await LA('top', 'all');
+  check(top.rows.some((r) => r.name === 'Aysel' && r.score === 5000) && top.me && top.me.rank === 1, `A: "hər zaman" liderbordunda #1 (${JSON.stringify(top.me && top.me.rank)})`);
+  const month = await A.evaluate(async () => (await import('./js/social.js')).monthBoard());
+  top = await LA('top', month);
+  check(top.rows.length === 1 && top.rows[0].score === 5000, 'A: aylıq liderborda da düşdü');
+  // Qeyri-real nəticə göndərilmir (qaydalara uyğun yoxlama)
+  await LA('submitGame', { start: 1, score: 999999, moves: 10, lines: 5, duration: 60 });
+  top = await LA('top', 'all');
+  check(top.rows[0].score === 5000, 'A: ağlabatan olmayan xal göndərilmədi');
+
+  // Qonaq: liderbordu görür, yaza bilmir, giriş təklifi görünür
+  const G = await deviceWithPlugin(b, 'LG', `signInWithGoogle: async () => { throw { message: 'cancelled' }; }`);
+  await G.evaluate(() => window.__prizma.ui.openLeaderboard('all'));
+  await G.waitForTimeout(2500);
+  const guestView = await G.evaluate(() => ({ rows: [...document.querySelectorAll('.lb-list .lb-row .lb-name')].map((n) => n.textContent.trim()), cta: !!document.querySelector('.lb-cta') }));
+  check(guestView.rows.includes('Aysel') && guestView.cta, `Qonaq: liderbordu görür + giriş təklifi (${guestView.rows.join(',')})`);
+  await G.evaluate(() => { window.__prizma.ui.closeModal(); window.__prizma.ui.openLeaderboard('friends'); });
+  await G.waitForTimeout(600);
+  check(await G.evaluate(() => !!document.querySelector('.lb-cta') && !document.querySelector('.fr-card')), 'Qonaq: dostlar bölməsi giriş tələb edir');
+  await G.context().close();
+
+  // B: A-nın kodu ilə dost əlavə edir
+  const B = await deviceWithPlugin(b, 'LB', `signInWithGoogle: async () => ({ credential: { idToken: ${JSON.stringify(mk('u-lb-b', 'Bəhruz'))} } })`);
+  await signIn(B);
+  const LB = lbOf(B);
+  const codeA = await LA('myCode');
+  check(/^[A-HJ-NP-Z2-9]{7}$/.test(codeA), `A: dost kodu yaradıldı (${codeA})`);
+  check((await LA('myCode')) === codeA, 'A: kod sabitdir (təkrar çağırışda dəyişmir)');
+  const added = await LB('addFriend', codeA.toLowerCase().slice(0, 3) + '-' + codeA.slice(3));
+  check(added === 'Aysel', `B: A-nı kodla əlavə etdi (${added})`);
+  const dup = await B.evaluate(async (c) => { try { const m = await import('./js/services/leaderboard.js'); await m.leaderboard.addFriend(c); return 'ok'; } catch (e) { return e.kind; } }, codeA);
+  check(dup === 'exists', 'B: təkrar əlavə rədd edildi');
+  const self = await B.evaluate(async () => { const m = await import('./js/services/leaderboard.js'); const c = await m.leaderboard.myCode(); try { await m.leaderboard.addFriend(c); return 'ok'; } catch (e) { return e.kind; } });
+  check(self === 'self', 'B: öz kodunu əlavə edə bilmir');
+  let fb = await LB('friendsBoard');
+  check(fb.rows.length === 2 && fb.rows[0].name === 'Aysel' && fb.rows[0].score === 5000, `B: dostlar liderbordu (${fb.rows.map((r) => r.name + ':' + r.score).join(', ')})`);
+
+  // UI: B dostlar tabında
+  await B.evaluate(() => window.__prizma.ui.openLeaderboard('friends'));
+  await B.waitForTimeout(2500);
+  const ui = await B.evaluate(() => ({ code: (document.querySelector('.fr-code-val') || {}).textContent, rows: document.querySelectorAll('.lb-list .lb-row').length, me: !!document.querySelector('.lb-row.me') }));
+  check(/^[A-HJ-NP-Z2-9]{7}$/.test(ui.code) && ui.rows === 2 && ui.me, `B: dostlar ekranı (kod ${ui.code}, ${ui.rows} sətir)`);
+  await B.evaluate(() => window.__prizma.ui.closeModal());
+
+  // A adını dəyişir → liderbord qeydində də yenilənir (xal toxunulmur)
+  await A.evaluate(() => window.__prizma.progress.setName('Aysel 2'));
+  await A.waitForTimeout(5500);
+  top = await LB('top', 'all');
+  check(top.rows.some((r) => r.name === 'Aysel 2' && r.score === 5000), 'A: ad dəyişikliyi liderborda düşdü');
+
+  // A hesabı silir → liderbord, profil, kod təmizlənir; B-nin siyahısında görünmür
+  await A.evaluate(async () => { const m = await import('./js/services/cloud-sync.js'); await m.cloud.deleteAccount(); });
+  top = await LB('top', 'all');
+  check(!top.rows.some((r) => r.name.startsWith('Aysel')), 'A silindi: hər zaman liderbordundan çıxdı');
+  fb = await LB('friendsBoard');
+  check(fb.rows.length === 1 && fb.rows[0].name === 'Bəhruz', 'A silindi: B-nin dostlar siyahısında görünmür');
+  const codeGone = await B.evaluate(async (c) => { try { const m = await import('./js/services/leaderboard.js'); await m.leaderboard.addFriend(c); return 'ok'; } catch (e) { return e.kind; } }, codeA);
+  check(codeGone === 'notfound', 'A silindi: dost kodu da silindi');
+  const errs = [...A.logs, ...B.logs].filter((l) => /^(error|pageerror)/.test(l) && !/Failed to load resource|net::/.test(l));
+  check(errs.length === 0, 'konsol xətası yoxdur' + (errs.length ? ': ' + errs.join(' | ') : ''));
+  await A.context().close();
+  await B.context().close();
+}
+
 await new Promise((r) => server.listen(PORT, r));
 const browser = await chromium.launch();
 try {
@@ -298,6 +378,8 @@ try {
   await scenarioConflictChoices(browser);
   await clearEmulators();
   await scenarioDiagnostics(browser);
+  await clearEmulators();
+  await scenarioLeaderboard(browser);
 } catch (e) {
   fails++;
   console.error(e);

@@ -39,4 +39,5 @@ export {
   serverTimestamp,
   deleteField,
   documentId,
+  getCount,
 } from 'firebase/firestore/lite';

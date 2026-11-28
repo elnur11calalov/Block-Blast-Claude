@@ -55,7 +55,7 @@ export class UI {
 
   // ─── Mətnləri yenilə (dil dəyişəndə) ───
   refreshTexts() {
-    this.renderHome();
+    this.renderHome(true);
     document.querySelectorAll('#boosters .booster').forEach((b) => {
       $('.lbl', b).textContent = t(b.dataset.b);
     });
@@ -246,53 +246,84 @@ export class UI {
   }
 
   // ─── Ana menyu ───
-  renderHome() {
+  // Ana menyu: skelet (loqo, düymələr) yalnız dil/vəziyyət dəyişəndə qurulur,
+  // dinamik hissələr isə yerində yenilənir — animasiyalar sıfırlanmır, şəkil yenidən yüklənmir.
+  renderHome(force = false) {
     const home = $('#home');
-    const hasSave = this.game && this.game.hasSave();
-    const ready = progress.missionsReady();
-    const daily = progress.dailyStatus();
-    home.innerHTML = `
+    const hasSave = !!(this.game && this.game.hasSave());
+    const key = `${getLang()}|${hasSave}`;
+    if (force || this._homeKey !== key || !$('.home-play', home)) {
+      this._homeKey = key;
+      this._homeParts = {};
+      home.innerHTML = `
       <div class="home-top">
-        ${this.profileChipHTML()}
-        <div class="coin-box home-coins">${ICON.gem}<span id="homeCoins">${fmt(progress.coins)}</span></div>
+        <div class="slot slot-chip"></div>
+        <div class="coin-box home-coins">${ICON.gem}<span id="homeCoins"></span></div>
       </div>
+      <div class="slot slot-gift"></div>
       <div class="logo">
         <div class="logo-gems"><i></i><i></i><i></i><i></i></div>
         <h1 class="logo-title">PRİZMA</h1>
         <p class="logo-sub">${t('subtitle')}</p>
       </div>
-      <div class="home-best">${ICON.crown}<span>${t('best')}</span><b>${fmt(progress.best)}</b></div>
-      ${this._homeMissions()}
+      <div class="home-best">${ICON.crown}<span>${t('best')}</span><b id="homeBest"></b></div>
+      <div class="slot slot-missions"></div>
       <div class="home-play">
         <button class="btn-play" id="btnPlay">${ICON.play}<span>${hasSave ? t('continue') : t('play')}</span></button>
         ${hasSave ? `<button class="btn-link" id="btnNew">${ICON.restart}<span>${t('newGame')}</span></button>` : ''}
       </div>
       <nav class="home-nav">
-        <button data-act="missions">${ICON.missions}<span>${t('missions')}</span>${ready ? `<em class="dot">${ready}</em>` : ''}</button>
+        <button data-act="missions">${ICON.missions}<span>${t('missions')}</span><em class="dot" hidden></em></button>
         <button data-act="themes">${ICON.themes}<span>${t('themes')}</span></button>
-        <button data-act="stats">${ICON.stats}<span>${t('stats')}</span></button>
-        <button data-act="settings">${ICON.settings}<span>${t('settings')}</span></button>
-      </nav>
-      ${daily.available ? `<button class="gift-fab" id="btnGift">${ICON.gift}<em class="dot">!</em></button>` : ''}
-    `;
-    tap($('#btnPlay', home), () => (hasSave ? this.handlers.resume() : this.handlers.play()));
-    const bn = $('#btnNew', home);
-    if (bn) tap(bn, () => this.handlers.play(true));
-    home.querySelectorAll('.home-nav button').forEach((b) =>
-      tap(b, () => {
-        const a = b.dataset.act;
-        if (a === 'missions') this.openMissions();
-        else if (a === 'themes') this.openThemes();
-        else if (a === 'stats') this.openStats();
-        else if (a === 'settings') this.openSettings();
-      })
+        <button data-act="leaderboard">${ICON.trophy}<span>${t('leaderboard')}</span></button>
+        <button data-act="profile">${ICON.user}<span>${t('profile')}</span></button>
+      </nav>`;
+      tap($('#btnPlay', home), () => (this.game.hasSave() ? this.handlers.resume() : this.handlers.play()));
+      const bn = $('#btnNew', home);
+      if (bn) tap(bn, () => this.handlers.play(true));
+      home.querySelectorAll('.home-nav button').forEach((b) =>
+        tap(b, () => {
+          const a = b.dataset.act;
+          if (a === 'missions') this.openMissions();
+          else if (a === 'themes') this.openThemes();
+          else if (a === 'leaderboard') this.openLeaderboard();
+          else if (a === 'profile') this.openProfile();
+        })
+      );
+      $('.home-coins', home).addEventListener('click', () => this.openShop());
+    }
+    this._updateHome();
+  }
+
+  // Yalnız dəyişən hissələri yenilə
+  _setHomePart(sel, html, bind) {
+    const node = $(sel, $('#home'));
+    if (!node || this._homeParts[sel] === html) return;
+    this._homeParts[sel] = html;
+    node.innerHTML = html;
+    if (bind && html) bind(node);
+  }
+
+  _updateHome() {
+    const home = $('#home');
+    if (!$('.home-play', home)) return;
+    this._setHomePart('.slot-chip', this.profileChipHTML(), (n) => tap($('#btnProfile', n), () => this.openProfile()));
+    const daily = progress.dailyStatus();
+    this._setHomePart('.slot-gift', daily.available ? `<button class="gift-fab" id="btnGift">${ICON.gift}<em class="dot">!</em></button>` : '', (n) =>
+      tap($('#btnGift', n), () => this.openDaily())
     );
-    const hm = $('.home-missions', home);
-    if (hm) tap(hm, () => this.openMissions());
-    const gb = $('#btnGift', home);
-    if (gb) tap(gb, () => this.openDaily());
-    $('.home-coins', home).addEventListener('click', () => this.openShop());
-    tap($('#btnProfile', home), () => this.openProfile());
+    this._setHomePart('.slot-missions', this._homeMissions(), (n) => tap($('.home-missions', n), () => this.openMissions()));
+    const coins = $('#homeCoins', home);
+    const c = fmt(progress.coins);
+    if (coins.textContent !== c) coins.textContent = c;
+    const best = $('#homeBest', home);
+    const b = fmt(progress.best);
+    if (best.textContent !== b) best.textContent = b;
+    const ready = progress.missionsReady();
+    const dot = $('.home-nav [data-act="missions"] .dot', home);
+    dot.hidden = !ready;
+    dot.textContent = ready || '';
+    this.updateSyncStatus();
   }
 
   _homeMissions() {
@@ -640,27 +671,6 @@ export class UI {
     this.modal({ title: t('themes'), titleId: 'themesTitle', body, cls: 'themes-modal' });
   }
 
-  // ─── Statistika ───
-  openStats() {
-    const s = progress.stats;
-    const avg = s.games ? Math.round(s.totalScore / s.games) : 0;
-    const h = Math.floor(s.time / 3600);
-    const m = Math.floor((s.time % 3600) / 60);
-    const rows = [
-      ['st_best', fmt(progress.best)],
-      ['st_games', fmt(s.games)],
-      ['st_avg', fmt(avg)],
-      ['st_lines', fmt(s.lines)],
-      ['st_combo', 'x' + (s.bestCombo || 0)],
-      ['st_maxLines', s.maxLines || 0],
-      ['st_perfect', fmt(s.perfect)],
-      ['st_blocks', fmt(s.blocks)],
-      ['st_time', h ? `${h}h ${m}m` : `${m}m`],
-    ];
-    const body = el(`<div class="stats">${rows.map(([k, v]) => `<div class="st"><span>${t(k)}</span><b>${v}</b></div>`).join('')}</div>`);
-    this.modal({ title: t('stats'), body, cls: 'stats-modal' });
-  }
-
   // ─── Ayarlar ───
   openSettings() {
     const body = el(`<div class="settings"></div>`);
@@ -717,3 +727,7 @@ export class UI {
 // Profil, giriş və hesab pəncərələri (ui-profile.js)
 import { installProfileUI } from './ui-profile.js';
 installProfileUI(UI);
+
+// Liderbord və geniş statistika (ui-social.js)
+import { installSocialUI } from './ui-social.js';
+installSocialUI(UI);

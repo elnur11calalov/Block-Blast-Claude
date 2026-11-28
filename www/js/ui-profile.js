@@ -46,7 +46,8 @@ const methods = {
   profileChipHTML() {
     const pct = Math.min(100, (progress.xp / progress.xpNeed) * 100);
     const name = progress.name || t('guest');
-    const dot = progress.isGuest ? '' : `<i class="sync-dot s-${cloud.status}"></i>`;
+    // Sinxron statusu HTML-ə daxil edilmir (updateSyncStatus yerində dəyişir) — chip yenidən qurulmasın
+    const dot = progress.isGuest ? '' : `<i class="sync-dot"></i>`;
     return `<button class="profile-chip" id="btnProfile" aria-label="${esc(t('profile'))}">
       ${avatarHTML(progress.avatar, photo(), 'sm')}${dot}
       <span class="pc-info"><b>${esc(name)}</b><span class="pc-lvl"><em>${t('levelShort', { n: progress.level })}</em><span class="xp"><i style="width:${pct}%"></i></span></span></span>
@@ -58,19 +59,21 @@ const methods = {
     if (d) d.className = `sync-dot s-${cloud.status}`;
     const line = document.querySelector('.pf .sync-line');
     if (line) {
-      line.textContent = syncText();
+      const txt = syncText();
+      if (line.textContent !== txt) line.textContent = txt;
       line.className = `sync-line s-${cloud.status}`;
     }
-    if (cloud.status === 'expired' && this._profileBody) this._renderProfile();
+    if (this._profileBody) this._renderProfile();
   },
 
   // ─── Profil ───
   openProfile() {
     const body = el(`<div class="pf"></div>`);
     this._profileBody = body;
+    this._profileHtml = null;
     this._renderProfile();
     const offP = progress.on((type) => {
-      if (['profile', 'account', 'coins', 'cloud', 'synced'].includes(type)) this._renderProfile();
+      if (['profile', 'account', 'coins', 'cloud', 'synced', 'changed'].includes(type)) this._renderProfile();
     });
     this.modal({
       title: t('profile'),
@@ -91,7 +94,7 @@ const methods = {
     const st = progress.stats;
     const pct = Math.min(100, (progress.xp / progress.xpNeed) * 100);
     const expired = !guest && cloud.status === 'expired';
-    body.innerHTML = `
+    const html = `
       <div class="pf-head">
         <button class="pf-avatar" aria-label="${esc(t('chooseAvatar'))}">${avatarHTML(progress.avatar, photo(), 'lg')}<i class="pf-badge">${ICON.edit}</i></button>
         <button class="pf-name"><b>${esc(progress.name || t('guest'))}</b><i>${ICON.edit}</i></button>
@@ -107,7 +110,7 @@ const methods = {
             ? `<p class="pf-note">${t('guestNote')}</p><p class="pf-why">${t('signInWhy')}</p>
                <button class="btn-google" data-act="signin">${GOOGLE_G}<span>${t('signInGoogle')}</span></button>`
             : `<div class="pf-acc-row"><span class="pf-cloud">${CLOUD_ICON}</span><div class="pf-acc-txt"><b>${esc(acc.email || acc.name || '')}</b>
-               <small class="sync-line s-${cloud.status}">${syncText()}</small></div></div>
+               <small class="sync-line"></small></div></div>
                ${expired ? `<button class="btn-google" data-act="signin">${GOOGLE_G}<span>${t('signInGoogle')}</span></button>` : ''}
                <button class="btn ghost" data-act="signout">${ICON.home}<span>${t('signOut')}</span></button>`
         }
@@ -119,9 +122,16 @@ const methods = {
         <div class="st"><span>${t('st_lines')}</span><b>${fmt(st.lines)}</b></div>
         <div class="st"><span>${t('st_combo')}</span><b>x${st.bestCombo || 0}</b></div>
       </div>
-      <button class="btn secondary" data-act="stats">${ICON.stats}<span>${t('allStats')}</span></button>
+      <div class="pf-links">
+        <button class="pf-link" data-act="stats">${ICON.stats}<span>${t('stats')}</span></button>
+        <button class="pf-link" data-act="settings">${ICON.settings}<span>${t('settings')}</span></button>
+      </div>
       ${guest ? '' : `<button class="btn danger-ghost" data-act="delete">${ICON.trash}<span>${t('deleteAccount')}</span></button>`}
     `;
+    // Eyni məzmunu yenidən qurma (şəkil yenidən yüklənməsin, ekran titrəməsin)
+    if (html === this._profileHtml) return;
+    this._profileHtml = html;
+    body.innerHTML = html;
     const le = $('.dg-last', body);
     if (le) tap(le, () => this.openAuthError(lastAuthError()));
     tap($('.pf-avatar', body), () => this.openAvatarPicker());
@@ -133,8 +143,14 @@ const methods = {
         else if (a === 'signout') this.doSignOut();
         else if (a === 'delete') this.doDelete();
         else if (a === 'stats') this.openStats();
+        else if (a === 'settings') this.openSettings();
       })
     );
+    const line = $('.sync-line', body);
+    if (line) {
+      line.textContent = syncText();
+      line.className = `sync-line s-${cloud.status}`;
+    }
   },
 
   // ─── Avatar seçimi ───

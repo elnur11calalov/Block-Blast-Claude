@@ -18,6 +18,8 @@ import {
   mergeMissions,
   MAX_MISSIONS,
   sanitizeReplica,
+  mergeRecent,
+  RECENT_MAX,
 } from './sync-merge.js';
 
 export function todayKey(d = new Date()) {
@@ -203,6 +205,21 @@ export class ProfileModel {
   stats() {
     const v = this.view();
     return { ...v.st, ...v.mx };
+  }
+  recentGames() {
+    return mergeRecent(this.view().rgLists);
+  }
+  // Oyun nəticəsini qeyd et (başlama vaxtı açardır: dirçəlişdən sonra eyni oyun yenilənir)
+  recordGame({ start, score, lines, duration, moves }) {
+    const me = this.me;
+    const entry = { t: start, s: Math.floor(score), l: Math.floor(lines), d: Math.round(duration), m: Math.floor(moves) };
+    const i = me.rg.findIndex((g) => g.t === start);
+    if (i >= 0) me.rg[i] = entry;
+    else me.rg.push(entry);
+    if (me.rg.length > RECENT_MAX) me.rg.splice(0, me.rg.length - RECENT_MAX);
+    if (lines > me.mx.maxLinesGame) me.mx.maxLinesGame = lines;
+    if (moves > me.mx.longestGame) me.mx.longestGame = moves;
+    this.changed();
   }
   stat(k, v, mode = 'add') {
     if (MAX_STATS.includes(k) || mode === 'max') {

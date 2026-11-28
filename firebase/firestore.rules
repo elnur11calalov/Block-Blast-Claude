@@ -48,13 +48,17 @@ service cloud.firestore {
         && request.auth.uid == uid
         && validBoard(board)
         && validEntry(request.resource.data);
-      // Yalnız daha yüksək xal; ən azı 15 saniyə fasilə ilə (spam qarşısı)
+      // Ya daha yüksək xal (ən azı 15 saniyə fasilə ilə — spam qarşısı),
+      // ya da yalnız ad/avatar yeniləməsi (xal və gedişlər dəyişmir)
       allow update: if realAccount()
         && request.auth.uid == uid
         && validBoard(board)
         && validEntry(request.resource.data)
-        && request.resource.data.score > resource.data.score
-        && request.time > resource.data.at + duration.value(15, 's');
+        && (
+          (request.resource.data.score > resource.data.score
+            && request.time > resource.data.at + duration.value(15, 's'))
+          || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'avatar', 'photo', 'at'])
+        );
       allow delete: if isOwner(uid);
     }
 
@@ -79,11 +83,56 @@ service cloud.firestore {
         && e.score is int && e.score > 0 && e.score <= 10000000
         && e.moves is int && e.moves >= 1 && e.moves <= 200000
         && e.lines is int && e.lines >= 0 && e.lines <= e.moves * 6
-        // bir gedişə orta hesabla 1500 xaldan çox düşə bilməz
-        && e.score <= e.moves * 1500 + 3000
+        // bir gedişə orta hesabla 2500 xaldan çox düşə bilməz (seriya vurğusu x5-də dayanır)
+        && e.score <= e.moves * 2500 + 5000
         // insan bir gedişi 0.35 saniyədən tez edə bilməz; oyun 7 gündən uzun ola bilməz
         && e.duration is number && e.duration >= e.moves * 0.35 && e.duration <= 604800
         && e.at == request.time;
+    }
+
+    // ── Açıq profil (dostlar siyahısında görünür) ──
+    match /profiles/{uid} {
+      allow read: if signedIn();
+      allow create: if isOwner(uid) && realAccount() && validProfile(request.resource.data);
+      // Dost kodu bir dəfə təyin olunur və sonra dəyişmir
+      allow update: if isOwner(uid) && realAccount() && validProfile(request.resource.data)
+        && (!('code' in resource.data) || request.resource.data.get('code', '') == resource.data.code);
+      allow delete: if isOwner(uid);
+    }
+
+    function validProfile(p) {
+      return p.keys().hasOnly(['name', 'avatar', 'photo', 'code', 'level', 'best', 'boards', 'updatedAt'])
+        && p.name is string && p.name.size() >= 1 && p.name.size() <= 16
+        && p.avatar is string && p.avatar.size() <= 8
+        && (!('photo' in p) || (p.photo is string && p.photo.size() <= 512 && p.photo.matches('https://.*')))
+        && (!('code' in p) || (p.code is string && p.code.matches('^[A-HJ-NP-Z2-9]{7}$')))
+        && p.level is int && p.level >= 1 && p.level <= 100000
+        && p.best is int && p.best >= 0 && p.best <= 10000000
+        && p.boards is list && p.boards.size() <= 400
+        && p.updatedAt == request.time;
+    }
+
+    // ── Dost kodu → uid (yalnız daxil olmuş istifadəçi kodu "həll" edə bilər, siyahı yoxdur) ──
+    match /codes/{code} {
+      allow get: if signedIn();
+      allow list: if false;
+      // Kod yalnız eyni batch-də öz profilinə yazılırsa yaradıla bilər (hər istifadəçiyə bir kod)
+      allow create: if realAccount()
+        && code.matches('^[A-HJ-NP-Z2-9]{7}$')
+        && request.resource.data.keys().hasOnly(['uid'])
+        && request.resource.data.uid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.get('code', '') == code;
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+
+    // ── İzlədiyin dostlar (yalnız özün görürsən) ──
+    match /friends/{uid} {
+      allow read, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid) && realAccount()
+        && request.resource.data.keys().hasOnly(['uids', 'updatedAt'])
+        && request.resource.data.uids is list
+        && request.resource.data.uids.size() <= 200
+        && request.resource.data.updatedAt == request.time;
     }
 
     // Qalan hər şey qadağandır

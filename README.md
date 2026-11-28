@@ -59,6 +59,15 @@ Fiqurları taxtaya sürüşdür, sıraları və sütunları doldur — partlası
 - Firestore Security Rules + liderbord üçün anti-fırıldaq yoxlamaları (`firebase/firestore.rules`)
 - Quraşdırma: [docs/FIREBASE_SETUP.md](docs/FIREBASE_SETUP.md)
 
+### Liderbord və statistika
+- **Liderbord:** "Bu ay" (UTC), "Hər zaman" və **Dostlar** — ilk 50, sənin yerin (siyahıdan kənardasansa da)
+- **Dost kodu** (7 simvol): kopyala / paylaş, dostunun kodunu əlavə et; dostlar siyahısında rekordlar müqayisə olunur
+- Rekord oyun bitəndə avtomatik göndərilir (internet yoxdursa növbədə qalır); ad/avatar dəyişəndə liderbordda da yenilənir
+- Qonaqlar liderbordu görür, yazmaq üçün Google hesabı lazımdır
+- Sadə anti-fırıldaq: gediş başına xal, oyun müddəti və xətt sayı limitləri Security Rules-da (seriya vurğusu x5-də dayanır)
+- **Geniş statistika** (Profil → Statistika): son 30 oyunun qrafiki, ümumi / rekordlar / oyun tərzi göstəriciləri
+- Aşağı menyu: Tapşırıqlar · Temalar · Liderbord · Profil (Statistika və Ayarlar Profildən açılır)
+
 ### Gələcək üçün hazırlıq
 - `www/js/services/rewards.js` — bütün kristal/gücləndirici axını bir qatdan keçir;
   mükafatlı reklam (AdMob) və tətbiqdaxili alış üçün qoşulma yerləri qeyd olunub
@@ -132,6 +141,9 @@ www/                    ← oyunun özü (veb-tətbiq)
     profile-model.js    profil modeli (bu cihazın replikası + digər cihazlar)
     sync-merge.js       sinxron birləşdirmə qaydaları (CRDT)
     ui-profile.js       profil, avatar, giriş/çıxış, toqquşma pəncərəsi
+    ui-social.js        liderbord, dostlar, geniş statistika (qrafik)
+    social.js           liderbord/dost kodu köməkçiləri
+    auth-errors.js      giriş xətalarının kodları və məsləhətlər
     names.js            oyunçu adının yoxlanması
     firebase-config.js  Firebase veb konfiqurasiyası (gizli deyil)
     services/
@@ -139,6 +151,7 @@ www/                    ← oyunun özü (veb-tətbiq)
       auth.js           Google ilə giriş (native + veb)
       cloud-sync.js     fon sinxronu, toqquşma, hesabın silinməsi
       rewards.js        mükafat/gəlir qatı (reklam və alış üçün hazır)
+      leaderboard.js    liderbord, açıq profil, dost kodları, dostlar
   vendor/firebase.js    yerli Firebase SDK (npm run vendor ilə yığılır)
   sw.js, manifest.webmanifest   ← PWA / oflayn
 android/                ← Android layihəsi (Capacitor)
@@ -156,6 +169,6 @@ tests/                  ← məntiq testləri (npm test), tests/rules — emulya
 | Hər yerləşdirilən blok | +1 |
 | 1 / 2 / 3 / 4 / 5 xətt | 100 / 250 / 450 / 700 / 1000 |
 | Təmiz taxta | +1500 |
-| Seriya vurğusu | x1 → x1.5 → x2 → x2.5 … |
+| Seriya vurğusu | x1 → x1.5 → x2 → x2.5 … → x5 (ən çox) |
 
 Şrift: [Nunito](https://github.com/googlefonts/nunito) (SIL Open Font License).

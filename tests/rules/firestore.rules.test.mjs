@@ -4,7 +4,7 @@ import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, updateDoc, deleteDoc, serverTimestamp, Timestamp, setLogLevel } from 'firebase/firestore';
+import { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, writeBatch, serverTimestamp, Timestamp, setLogLevel } from 'firebase/firestore';
 import { parseCloudDoc, aggregate, coinsOf, BASE } from '../../www/js/sync-merge.js';
 import { ProfileModel, freshState } from '../../www/js/profile-model.js';
 
@@ -151,4 +151,92 @@ test('yeniləmə: yalnız daha yüksək xal və 15 saniyədən sonra', async () 
 test('digər kolleksiyalar bağlıdır', async () => {
   await assertFails(getDoc(doc(db('alice'), 'secrets/x')));
   await assertFails(setDoc(doc(db('alice'), 'leaderboards/all'), { a: 1 }));
+});
+
+// ─── Liderbord: ad/avatar yeniləməsi və xal limiti ───
+test('ad/avatar dəyişikliyi 15 saniyə gözləmədən yenilənə bilər, xal isə yox', async () => {
+  const ref = 'leaderboards/all/entries/alice';
+  const a = db('alice');
+  await assertSucceeds(setDoc(doc(a, ref), entry()));
+  await assertSucceeds(updateDoc(doc(a, ref), { name: 'Yeni Ad', avatar: 'a7', at: serverTimestamp() }));
+  await assertFails(updateDoc(doc(a, ref), { name: 'Başqa', score: 9999, at: serverTimestamp() }));
+});
+
+test('xal limiti: gediş başına 2500', async () => {
+  const ref = doc(db('alice'), 'leaderboards/all/entries/alice');
+  await assertSucceeds(setDoc(ref, entry({ score: 100 * 2500 + 5000, moves: 100, duration: 60 })));
+  await assertFails(setDoc(doc(db('bob'), 'leaderboards/all/entries/bob'), entry({ score: 100 * 2500 + 5001, moves: 100, duration: 60 })));
+});
+
+// ─── Açıq profil, dost kodu, dostlar ───
+function profile(extra = {}) {
+  return { name: 'Elnur', avatar: 'a1', level: 3, best: 1200, boards: [], updatedAt: serverTimestamp(), ...extra };
+}
+
+test('profil: sahibi yazır, daxil olmuşlar oxuyur, qonaq oxumur', async () => {
+  await assertSucceeds(setDoc(doc(db('alice'), 'profiles/alice'), profile()));
+  await assertSucceeds(getDoc(doc(db('bob'), 'profiles/alice')));
+  await assertFails(getDoc(doc(db(null), 'profiles/alice')));
+  await assertFails(setDoc(doc(db('bob'), 'profiles/alice'), profile()));
+  await assertFails(setDoc(doc(db('alice'), 'profiles/alice'), profile({ coins: 5 })));
+  await assertFails(setDoc(doc(db('alice'), 'profiles/alice'), profile({ name: '' })));
+  await assertFails(setDoc(doc(db('anon', ANON), 'profiles/anon'), profile()));
+});
+
+test('dost kodu: yalnız öz profilinə eyni batch-də yazılanda yaradılır', async () => {
+  const a = db('alice');
+  await assertSucceeds(setDoc(doc(a, 'profiles/alice'), profile()));
+  // profilsiz/uyğunsuz kod
+  await assertFails(setDoc(doc(a, 'codes/ABCDEFG'), { uid: 'alice' }));
+  // düzgün yol
+  const b = writeBatch(a);
+  b.set(doc(a, 'codes/ABCDEFG'), { uid: 'alice' });
+  b.update(doc(a, 'profiles/alice'), { code: 'ABCDEFG', updatedAt: serverTimestamp() });
+  await assertSucceeds(b.commit());
+  // kod dəyişdirilə bilməz
+  await assertFails(updateDoc(doc(a, 'profiles/alice'), { code: 'HJKLMNP', updatedAt: serverTimestamp() }));
+  // başqası eyni kodu ələ keçirə bilməz
+  const bob = db('bob');
+  await assertSucceeds(setDoc(doc(bob, 'profiles/bob'), profile({ name: 'Bob' })));
+  const b2 = writeBatch(bob);
+  b2.set(doc(bob, 'codes/ABCDEFG'), { uid: 'bob' });
+  b2.update(doc(bob, 'profiles/bob'), { code: 'ABCDEFG', updatedAt: serverTimestamp() });
+  await assertFails(b2.commit());
+  // kodu oxumaq: daxil olmuş — bəli; siyahı — yox; qonaq — yox
+  await assertSucceeds(getDoc(doc(bob, 'codes/ABCDEFG')));
+  await assertFails(getDocs(collection(bob, 'codes')));
+  await assertFails(getDoc(doc(db(null), 'codes/ABCDEFG')));
+  // yanlış format
+  await assertFails(setDoc(doc(a, 'codes/abc'), { uid: 'alice' }));
+});
+
+test('dostlar siyahısı: yalnız sahibi, ən çox 200', async () => {
+  const a = db('alice');
+  await assertSucceeds(setDoc(doc(a, 'friends/alice'), { uids: ['bob'], updatedAt: serverTimestamp() }));
+  await assertFails(getDoc(doc(db('bob'), 'friends/alice')));
+  await assertFails(setDoc(doc(db('bob'), 'friends/alice'), { uids: [], updatedAt: serverTimestamp() }));
+  await assertFails(setDoc(doc(a, 'friends/alice'), { uids: Array.from({ length: 201 }, (_, i) => 'u' + i), updatedAt: serverTimestamp() }));
+  await assertSucceeds(deleteDoc(doc(a, 'friends/alice')));
+});
+
+test('hesabın silinməsi: bütün açıq izləri sahibi silə bilər', async () => {
+  const a = db('alice');
+  await assertSucceeds(setDoc(doc(a, 'profiles/alice'), profile()));
+  const b = writeBatch(a);
+  b.set(doc(a, 'codes/QRSTUVW'), { uid: 'alice' });
+  b.update(doc(a, 'profiles/alice'), { code: 'QRSTUVW', updatedAt: serverTimestamp() });
+  await assertSucceeds(b.commit());
+  await assertSucceeds(setDoc(doc(a, 'leaderboards/all/entries/alice'), entry()));
+  await assertFails(deleteDoc(doc(db('bob'), 'codes/QRSTUVW')));
+  const del = writeBatch(a);
+  ['leaderboards/all/entries/alice', 'codes/QRSTUVW', 'profiles/alice'].forEach((pth) => del.delete(doc(a, pth)));
+  await assertSucceeds(del.commit());
+});
+
+test('son oyunlar və yeni statistika ilə replika yazılır', async () => {
+  const m = new ProfileModel(freshState());
+  m.recordGame({ start: Date.now(), score: 1200, lines: 9, duration: 80, moves: 40 });
+  m.stat('moves', 40);
+  m.stat('clears', 12);
+  await assertSucceeds(pushReplica(db('alice'), 'alice', m.s.rid, m.s.me));
 });

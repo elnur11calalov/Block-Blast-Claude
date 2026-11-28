@@ -38,8 +38,9 @@ Firestore sənədi `users/{uid}`:
 | Gücləndiricilər | `b.<id>.e/s` | başlanğıc + Σe − Σs | eyni |
 | XP | `xp` (ümumi qazanılan) | cəm; səviyyə ümumi XP-dən hesablanır | G-sayğac |
 | Səviyyə mükafatı | `lr` (mükafatı verilmiş ən yüksək səviyyə) | maksimum | başqa cihazda verilmiş mükafat təkrarlanmır |
-| Toplanan statistika (oyunlar, ümumi xal, xətlər, bloklar, vaxt, təmiz taxta) | `st.*` | cəm | G-sayğac |
-| Rekord, ən uzun seriya, bir gedişdə ən çox xətt | `mx.*` | maksimum | |
+| Toplanan statistika (oyunlar, ümumi xal, xətlər, bloklar, vaxt, təmiz taxta, gedişlər, təmizləyən gedişlər) | `st.*` | cəm | G-sayğac |
+| Rekord, ən uzun seriya, bir gedişdə / bir oyunda ən çox xətt, ən uzun oyun | `mx.*` | maksimum | |
+| Son oyunlar (qrafik üçün) | `rg = [{t, s, l, d, m}]` (ən çox 30) | başlama vaxtına (`t`) görə birləşmə, eyni oyunda böyük xal qalır, ən son 30 | obyektlər siyahısı — Firestore iç-içə massiv qəbul etmir |
 | Açılmış temalar | `th` | birləşmə (union) | açılan heç vaxt itmir |
 | Seçilmiş tema, ad, avatar | `lw.<key> = [dəyər, vaxt]` | **son yazan qalib** (vaxt möhürü; bərabərlikdə dəyərin sətir müqayisəsi) | istifadəçi seçimi |
 | Gündəlik hədiyyə | `dl = { last, streak }` | ən son `last` tarixi qalib; bərabərlikdə böyük `streak` | bir gündə iki dəfə alınmır |

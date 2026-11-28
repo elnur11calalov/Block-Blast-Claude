@@ -9,8 +9,10 @@ import { xpForLevel } from './config.js';
 // Hər hesabın başlanğıc hədiyyəsi (replika başına deyil, hesab başına bir dəfə)
 export const BASE = Object.freeze({ coins: 150, boosters: { undo: 2, bomb: 1, refresh: 2 } });
 export const BOOSTER_IDS = ['undo', 'bomb', 'refresh'];
-export const ADD_STATS = ['games', 'totalScore', 'lines', 'perfect', 'blocks', 'time'];
-export const MAX_STATS = ['best', 'bestCombo', 'maxLines'];
+export const ADD_STATS = ['games', 'totalScore', 'lines', 'perfect', 'blocks', 'time', 'moves', 'clears'];
+export const MAX_STATS = ['best', 'bestCombo', 'maxLines', 'maxLinesGame', 'longestGame'];
+// Son oyunlar: hər replikada ən çox bu qədər, birləşmiş görünüşdə də bu qədər
+export const RECENT_MAX = 30;
 export const LWW_KEYS = ['theme', 'name', 'avatar'];
 // Tapşırıq növləri: "max" olanlar cihazlar arasında maksimumla, qalanları cəmlə birləşir
 export const MAX_MISSIONS = new Set(['score', 'combo']);
@@ -43,15 +45,38 @@ export function emptyReplica(epoch = 0, now = Date.now()) {
     b: { undo: { e: 0, s: 0 }, bomb: { e: 0, s: 0 }, refresh: { e: 0, s: 0 } },
     xp: 0,
     lr: 1,
-    st: { games: 0, totalScore: 0, lines: 0, perfect: 0, blocks: 0, time: 0 },
-    mx: { best: 0, bestCombo: 0, maxLines: 0 },
+    st: { games: 0, totalScore: 0, lines: 0, perfect: 0, blocks: 0, time: 0, moves: 0, clears: 0 },
+    mx: { best: 0, bestCombo: 0, maxLines: 0, maxLinesGame: 0, longestGame: 0 },
     th: ['prism'],
     lw: { theme: ['prism', 0], name: [null, 0], avatar: [null, 0] },
     dl: { last: null, streak: 0 },
     ms: { day: null, g: 0, list: [], p: {}, cl: {} },
+    // Son oyunlar: { t: başlama vaxtı (ms), s: xal, l: xətt, d: müddət (s), m: gediş }
+    // (Firestore iç-içə massivləri qəbul etmir — obyektlər siyahısı)
+    rg: [],
     rv: null,
     tu: false,
   };
+}
+
+export function sanitizeRecent(list) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  for (const g of list.slice(-RECENT_MAX * 2)) {
+    if (!g || typeof g !== 'object' || Array.isArray(g)) continue;
+    out.push({ t: num(g.t), s: Math.floor(num(g.s, 1e8)), l: Math.floor(num(g.l, 1e6)), d: Math.round(num(g.d, 1e7)), m: Math.floor(num(g.m, 1e6)) });
+  }
+  return out.slice(-RECENT_MAX);
+}
+
+// Son oyunları birləşdir: başlama vaxtına görə, təkrarsız, ən yenisi sonda
+export function mergeRecent(lists) {
+  const byT = new Map();
+  for (const list of lists) for (const g of list) {
+    const prev = byT.get(g.t);
+    if (!prev || g.s > prev.s) byT.set(g.t, g);
+  }
+  return [...byT.values()].sort((a, b) => a.t - b.t).slice(-RECENT_MAX);
 }
 
 // Buluddan gələn (etibarsız ola biləcək) replikanı təmizlə
@@ -89,6 +114,7 @@ export function sanitizeReplica(r) {
     if (r.ms.p && typeof r.ms.p === 'object') for (const k of Object.keys(r.ms.p).slice(0, 16)) out.ms.p[k] = num(r.ms.p[k], 1e9);
     if (r.ms.cl && typeof r.ms.cl === 'object') for (const k of Object.keys(r.ms.cl).slice(0, 16)) out.ms.cl[k] = r.ms.cl[k] === true;
   }
+  out.rg = sanitizeRecent(r.rg);
   out.rv = dateStr(r.rv);
   out.tu = r.tu === true;
   return out;
@@ -102,9 +128,10 @@ export function emptyAgg() {
     b: { undo: { e: 0, s: 0 }, bomb: { e: 0, s: 0 }, refresh: { e: 0, s: 0 } },
     xp: 0,
     lr: 1,
-    st: { games: 0, totalScore: 0, lines: 0, perfect: 0, blocks: 0, time: 0 },
-    mx: { best: 0, bestCombo: 0, maxLines: 0 },
+    st: { games: 0, totalScore: 0, lines: 0, perfect: 0, blocks: 0, time: 0, moves: 0, clears: 0 },
+    mx: { best: 0, bestCombo: 0, maxLines: 0, maxLinesGame: 0, longestGame: 0 },
     th: new Set(['prism']),
+    rgLists: [],
     lw: { theme: ['prism', 0], name: [null, 0], avatar: [null, 0] },
     dl: { last: null, streak: 0 },
     msRecs: [],
@@ -138,6 +165,7 @@ export function addToAgg(agg, r) {
     agg.dl = { last: r.dl.last, streak: r.dl.streak };
   }
   if (r.ms.day) agg.msRecs.push(r.ms);
+  if (r.rg && r.rg.length) agg.rgLists.push(r.rg);
   if (r.rv && (!agg.rv || r.rv > agg.rv)) agg.rv = r.rv;
   agg.tu = agg.tu || r.tu;
   return agg;
@@ -164,6 +192,7 @@ export function combineAgg(a, b) {
   const dls = [a.dl, b.dl].filter((d) => d.last);
   out.dl = dls.reduce((best, d) => (!best.last || d.last > best.last || (d.last === best.last && d.streak > best.streak) ? d : best), { last: null, streak: 0 });
   out.msRecs = a.msRecs.concat(b.msRecs);
+  out.rgLists = a.rgLists.concat(b.rgLists);
   out.rv = [a.rv, b.rv].filter(Boolean).sort().pop() || null;
   out.tu = a.tu || b.tu;
   return out;

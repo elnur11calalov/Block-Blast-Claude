@@ -10,6 +10,7 @@ import { storage } from './storage.js';
 import { progress } from './progress.js';
 import { t } from './i18n.js';
 import { rewards } from './services/rewards.js';
+import { leaderboard } from './services/leaderboard.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 
@@ -249,6 +250,11 @@ export class Game {
     this.undoSnap = null;
     this.overStart = 0;
     this.lastAct = performance.now();
+    // Bu oyunun göstəriciləri (statistika və liderbord üçün)
+    this.startedAt = Date.now();
+    this.moves = 0;
+    this.linesGame = 0;
+    this.playTime = 0;
     this._resetFx();
     this.state = 'play';
     if (!progress.tutorialDone) this._setupTutorial();
@@ -308,6 +314,10 @@ export class Game {
     this.bestAtStart = s.bestAtStart ?? progress.best;
     this.gameCounted = !!s.gameCounted;
     this.xpScore = s.xpScore || 0;
+    this.startedAt = s.startedAt || Date.now();
+    this.moves = s.moves || 0;
+    this.linesGame = s.linesGame || 0;
+    this.playTime = s.playTime || 0;
     this.undoSnap = null;
     this.overStart = 0;
     this.tutorial = false;
@@ -343,6 +353,10 @@ export class Game {
       bestAtStart: this.bestAtStart,
       gameCounted: this.gameCounted,
       xpScore: this.xpScore,
+      startedAt: this.startedAt,
+      moves: this.moves,
+      linesGame: this.linesGame,
+      playTime: Math.round(this.playTime * 10) / 10,
     });
   }
 
@@ -606,6 +620,8 @@ export class Game {
       comboLife: this.comboLife,
       since: this.since,
       pendingCoins: this.pendingCoins,
+      moves: this.moves,
+      linesGame: this.linesGame,
     };
 
     p.used = true;
@@ -618,6 +634,9 @@ export class Game {
     const dtAct = Math.min(30, (now - (this.lastAct || now)) / 1000);
     this.lastAct = now;
     progress.stat('time', dtAct);
+    this.playTime += dtAct;
+    this.moves++;
+    progress.stat('moves', 1);
 
     audio.place(p.shape.size);
     haptics.medium();
@@ -689,6 +708,8 @@ export class Game {
       setTimeout(() => this.ui.bump(), 160);
 
       progress.stat('lines', res.lines);
+      progress.stat('clears', 1);
+      this.linesGame += res.lines;
       progress.stat('maxLines', res.lines, 'max');
       progress.stat('bestCombo', this.combo, 'max');
       progress.missionEvent('lines', res.lines);
@@ -776,6 +797,7 @@ export class Game {
     this.xpScore = this.score;
     this.pendingCoins = 0;
     rewards.gameOver(earned);
+    this._recordGame();
     this.clearSave();
     if (isRecord) {
       audio.record();
@@ -847,6 +869,14 @@ export class Game {
     this.ui.tutorial(false);
   }
 
+  // Oyunun nəticəsi: son oyunlar siyahısı + liderbord (giriş edilibsə, fonda)
+  _recordGame() {
+    if (!this.score || !this.moves) return;
+    const g = { start: this.startedAt || Date.now(), score: this.score, lines: this.linesGame || 0, duration: this.playTime || 0, moves: this.moves };
+    progress.recordGame(g);
+    leaderboard.submitGame(g).catch(() => {});
+  }
+
   abandon() {
     // Oyunu yarımçıq bitir (yeni oyun / yenidən başla) — statistikaya düşsün
     if (this.score > 0 && !this.finished) {
@@ -859,6 +889,7 @@ export class Game {
       progress.addXp((this.score - (this.xpScore || 0)) / 8);
       const earned = this.pendingCoins + Math.floor((this.score - (this.xpScore || 0)) / 400);
       rewards.gameOver(earned);
+      this._recordGame();
     }
     this._cancelTimers();
     this.clearSave();
@@ -879,6 +910,8 @@ export class Game {
     this.comboLife = s.comboLife;
     this.since = s.since;
     this.pendingCoins = s.pendingCoins;
+    this.moves = s.moves;
+    this.linesGame = s.linesGame;
     this.undoSnap = null;
     this.fx.clearing.length = 0;
     this.fx.beams.length = 0;

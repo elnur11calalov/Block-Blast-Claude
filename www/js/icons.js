@@ -28,6 +28,12 @@ export const ICON = {
   motion: S('<path d="M4 12h3l2-5 4 10 2-5h5"/>'),
   trash: S('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'),
   edit: S('<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>'),
+  trophy: S('<path d="M8 4h8v5a4 4 0 0 1-8 0z" fill="currentColor" fill-opacity=".2"/><path d="M8 5H4.5a3 3 0 0 0 3.5 4M16 5h3.5a3 3 0 0 1-3.5 4M12 13v4M8.5 20h7M10 17h4"/>'),
+  user: S('<circle cx="12" cy="8" r="4"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/>'),
+  share: S('<circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="m8.2 10.8 7.6-4M8.2 13.2l7.6 4"/>'),
+  copy: S('<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/>'),
+  plus: S('<path d="M12 5v14M5 12h14"/>'),
+  medal: S('<path d="m8 3 4 6 4-6" /><circle cx="12" cy="15" r="6" fill="currentColor" fill-opacity=".2"/>'),
   fire: S('<path d="M12 3c1 4 5 5.5 5 10a5 5 0 0 1-10 0c0-2.5 1.5-3.5 2-5.5.8 1.2 1.5 1.6 2.2 1.8C11.5 7 11.5 5 12 3z" fill="currentColor" fill-opacity=".25"/>'),
 };
 
@@ -76,7 +82,7 @@ export function safePhotoUrl(url) {
 export function avatarHTML(avatarId, photo, cls = '') {
   const url = avatarId === 'g' ? safePhotoUrl(photo) : '';
   const base = avatarSvg(avatarId === 'g' || !avatarId ? 'a0' : avatarId);
-  const img = url ? `<img src="${url}" alt="" referrerpolicy="no-referrer" loading="lazy" onerror="this.remove()">` : '';
+  const img = url ? `<img src="${url}" alt="" referrerpolicy="no-referrer" decoding="async" onerror="this.remove()">` : '';
   return `<span class="avatar ${cls}">${base}${img}</span>`;
 }
 

@@ -22,6 +22,12 @@ Layihə: **block-puzzle-claude** · Android paket adı: **az.prizma.blockpuzzle*
 4. **Rules** tabı → `firebase/firestore.rules` faylının bütün məzmununu yapışdır → **Publish**
    (və ya terminalda: `npx firebase-tools login` → `npx firebase-tools deploy --only firestore:rules`)
 
+### Qaydalar yeniləndikdə
+
+`firebase/firestore.rules` dəyişəndə (məs. Mərhələ 2: liderbord, profillər, dost kodları)
+konsolda **Firestore → Rules** bölməsinə faylın **yeni** məzmununu yapışdırıb **Publish** edin.
+Köhnə qaydalarla liderbord/dostlar işləməz (`permission-denied`).
+
 ## 3. İmza açarı (keystore) və SHA barmaq izləri
 
 Google girişi Android-də tətbiqin imza açarını (SHA-1) yoxlayır. GitHub Actions hər dəfə

@@ -14,6 +14,7 @@ import { progress } from '../progress.js';
 import { parseCloudDoc, aggregate, hasMeaningfulProgress, summary } from '../sync-merge.js';
 import { defaultNameFrom } from '../names.js';
 import { describeAuthError } from '../auth-errors.js';
+import { leaderboard } from './leaderboard.js';
 
 const PUSH_DELAY = 5000;
 const PULL_EVERY = 5 * 60 * 1000;
@@ -71,6 +72,11 @@ class CloudSync {
     window.addEventListener('online', () => {
       this._retryMs = 0;
       this.pull().then(() => this.flush());
+      leaderboard.flushPending();
+    });
+    // Ad/avatar dəyişəndə açıq profil və liderbord qeydləri yenilənir
+    progress.on((type) => {
+      if (type === 'profile') leaderboard.scheduleProfile();
     });
     window.addEventListener('offline', () => this.active && this._set('offline'));
     document.addEventListener('visibilitychange', () => {
@@ -101,6 +107,8 @@ class CloudSync {
       progress.updateAccount({ email: u.email, name: u.name, photo: u.photo });
       await this.pull();
       await this.flush();
+      leaderboard.flushPending();
+      leaderboard.syncProfile();
       if (this.status === 'syncing') this._set('synced');
     } catch (e) {
       this._fail(e);
@@ -259,6 +267,8 @@ class CloudSync {
     }
     if (!progress.avatar) progress.setAvatar(acc.photo ? 'g' : 'a0');
     await this.flush();
+    leaderboard.syncProfile();
+    leaderboard.flushPending();
     return { mode };
   }
 
@@ -269,6 +279,7 @@ class CloudSync {
     clearTimeout(this._pushT);
     clearTimeout(this._retryT);
     await auth.signOut().catch(() => {});
+    leaderboard.reset();
     progress.detachAccount();
     this._set('off');
     return { ok: true };
@@ -284,11 +295,12 @@ class CloudSync {
     clearTimeout(this._pushT);
     clearTimeout(this._retryT);
     try {
+      // Açıq izlər: liderbord qeydləri, profil, dost kodu, dostlar
+      await leaderboard.deleteAll(uid);
       await fb.deleteDoc(fb.doc(db, 'users', uid));
     } catch (e) {
       throw new AuthError(describeAuthError(e, 'firestore'), e);
     }
-    // MƏRHƏLƏ 2: liderbord qeydləri də burada silinəcək
     await auth.deleteUser();
     progress.detachAccount();
     this._set('off');
