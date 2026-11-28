@@ -19,11 +19,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  deploy:
+  # 1) Yığ: versiya möhürü + Pages artefaktı
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       # Service worker keşinin adı hər yerləşdirmədə dəyişir → brauzerlər köhnə faylları atır
@@ -37,5 +35,14 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: www
+
+  # 2) Yerləşdir (ayrıca iş — artefakt tam qeydə alınandan sonra)
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v4
