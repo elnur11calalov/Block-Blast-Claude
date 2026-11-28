@@ -84,6 +84,8 @@ export class UI {
   // ─── Mətnləri yenilə (dil dəyişəndə) ───
   refreshTexts() {
     this.renderHome(true);
+    // Açıq pəncərələr bağlanıb-açılmır — mətnləri yerində yenilənir
+    for (const w of this.modalStack) if (w._relang) w._relang();
     document.querySelectorAll('#boosters .booster').forEach((b) => {
       $('.lbl', b).textContent = t(b.dataset.b);
     });
@@ -447,7 +449,7 @@ export class UI {
       body,
       cls: 'small ddone-modal',
       buttons: [
-        { label: t('leaderboard'), cls: 'primary', icon: 'trophy', onClick: () => (setTimeout(() => this.openLeaderboard('day'), 230), true) },
+        { label: t('leaderboard'), cls: 'primary', icon: 'trophy', onClick: () => (this.replaceModals(() => this.openLeaderboard('day')), false) },
         { label: t('close'), cls: 'ghost' },
       ],
     });
@@ -555,6 +557,28 @@ export class UI {
     if (wrap._onClose) wrap._onClose();
   }
 
+  // Pəncərəni başqası ilə əvəz et: yeni pəncərə köhnəsinin ÜSTÜNDƏ açılır, köhnəsi yalnız yenisi
+  // tam görünəndən sonra götürülür — keçid zamanı arxadakı ekran heç bir kadrda görünmür.
+  // all=true: yığındakı bütün pəncərələr əvəz olunur.
+  replaceModals(open, all = false) {
+    const olds = all ? [...this.modalStack] : this.modalStack.slice(-1);
+    open();
+    const top = this.modalStack[this.modalStack.length - 1];
+    if (!top || olds.includes(top) || !olds.length) return;
+    top.classList.add('swap');
+    for (const w of olds) w.classList.add('gone');
+    setTimeout(() => {
+      for (const w of olds) {
+        if (!this.modalStack.includes(w)) continue;
+        this.modalStack = this.modalStack.filter((x) => x !== w);
+        w.remove();
+        if (w._onClose) w._onClose();
+      }
+      // köhnə fonla yeninin fonu eyni kadrda yer dəyişir (eyni qaranlıq — görünən dəyişiklik yoxdur)
+      if (this.modalStack[0] === top) top.classList.remove('stacked', 'swap');
+    }, 300);
+  }
+
   hasModal() {
     return this.modalStack.length > 0;
   }
@@ -607,8 +631,11 @@ export class UI {
                 cls: 'secondary',
                 icon: 'restart',
                 onClick: () => {
-                  setTimeout(() => this.confirm(t('restartConfirm'), () => this.handlers.restart()), 230);
-                  return true;
+                  this.confirm(t('restartConfirm'), () => {
+                    while (this.hasModal()) this.closeModal();
+                    this.handlers.restart();
+                  });
+                  return false;
                 },
               },
             ]),
@@ -679,7 +706,7 @@ export class UI {
     }
     if (daily) {
       // Gündəlik çağırış təkrarlanmır: liderborda bax və ya klassik oyna
-      buttons.push({ label: t('leaderboard'), cls: 'primary big', icon: 'trophy', onClick: () => (setTimeout(() => this.openLeaderboard('day'), 230), true) });
+      buttons.push({ label: t('leaderboard'), cls: 'primary big', icon: 'trophy', onClick: () => (this.openLeaderboard('day'), false) });
       buttons.push({ label: t('playClassic'), cls: 'secondary', icon: 'play', onClick: () => (this.handlers.playAgain(), true) });
     } else buttons.push({ label: t('playAgain'), cls: 'primary big', icon: 'restart', onClick: () => (this.handlers.playAgain(), true) });
     buttons.push({ label: t('home'), cls: 'ghost', icon: 'home', onClick: () => (this.handlers.home(), true) });
@@ -1122,29 +1149,44 @@ export class UI {
   // ─── Ayarlar ───
   openSettings() {
     const body = el(`<div class="settings"></div>`);
-    body.appendChild(this._toggleRow('sound', t('soundFx'), 'sfx'));
-    body.appendChild(this._toggleRow('music', t('music'), 'music'));
-    body.appendChild(this._toggleRow('vibrate', t('vibration'), 'vibration'));
-    body.appendChild(this._toggleRow('motion', t('reducedMotion'), 'reducedMotion'));
-    const langRow = el(`<div class="lang-row"><span class="tr-ic">${ICON.globe}</span><span class="tr-lbl">${t('language')}</span>
-      <div class="seg">${LANGS.map((l) => `<button data-l="${l.id}" class="${getLang() === l.id ? 'on' : ''}">${l.id.toUpperCase()}</button>`).join('')}</div></div>`);
-    langRow.querySelectorAll('button').forEach((b) =>
-      tap(b, () => {
-        this.handlers.setting('lang', b.dataset.l);
-        this.closeModal();
-        setTimeout(() => this.openSettings(), 240);
-      })
-    );
-    body.appendChild(langRow);
-    const reset = el(`<button class="btn danger-ghost">${ICON.trash}<span>${t('resetProgress')}</span></button>`);
-    tap(reset, () =>
-      this.confirm(t('resetConfirm'), () => {
-        this.handlers.resetAll();
-      })
-    );
-    body.appendChild(reset);
-    body.appendChild(el(`<p class="version">PRİZMA · ${t('version')} ${VERSION}</p>`));
-    this.modal({ title: t('settings'), body, cls: 'settings-modal' });
+    const fill = () => {
+      body.textContent = '';
+      body.appendChild(this._toggleRow('sound', t('soundFx'), 'sfx'));
+      body.appendChild(this._toggleRow('music', t('music'), 'music'));
+      body.appendChild(this._toggleRow('vibrate', t('vibration'), 'vibration'));
+      body.appendChild(this._toggleRow('motion', t('reducedMotion'), 'reducedMotion'));
+      const langRow = el(`<div class="lang-row"><span class="tr-ic">${ICON.globe}</span><span class="tr-lbl">${t('language')}</span>
+        <div class="seg">${LANGS.map((l) => `<button data-l="${l.id}" class="${getLang() === l.id ? 'on' : ''}">${l.id.toUpperCase()}</button>`).join('')}</div></div>`);
+      langRow.querySelectorAll('button').forEach((b) =>
+        tap(b, () => {
+          if (b.dataset.l === getLang()) return;
+          haptics.light();
+          this.handlers.setting('lang', b.dataset.l);
+        })
+      );
+      body.appendChild(langRow);
+      const reset = el(`<button class="btn danger-ghost">${ICON.trash}<span>${t('resetProgress')}</span></button>`);
+      tap(reset, () =>
+        this.confirm(t('resetConfirm'), () => {
+          this.handlers.resetAll();
+        })
+      );
+      body.appendChild(reset);
+      body.appendChild(el(`<p class="version">PRİZMA · ${t('version')} ${VERSION}</p>`));
+    };
+    fill();
+    const wrap = this.modal({ title: t('settings'), body, cls: 'settings-modal' });
+    wrap._relang = () => {
+      this.retitle(wrap, t('settings'));
+      fill();
+    };
+  }
+
+  retitle(wrap, title) {
+    const h = $('.modal-title', wrap);
+    if (h) h.innerHTML = title;
+    const x = $('.modal-x', wrap);
+    if (x) x.setAttribute('aria-label', t('close'));
   }
 
   // ─── Bildirişlər ───

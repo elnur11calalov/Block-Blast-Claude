@@ -1,5 +1,5 @@
 // Profil ekranı, avatar seçimi, ad dəyişmə, giriş/çıxış, hesabın silinməsi, toqquşma pəncərəsi
-import { ICON, AVATAR_IDS, avatarHTML, GOOGLE_G, CLOUD_ICON } from './icons.js';
+import { ICON, AVATARS, AVATAR_CATS, resolveAvatar, avatarHTML, GOOGLE_G, CLOUD_ICON } from './icons.js';
 import { t, fmt } from './i18n.js';
 import { progress } from './progress.js';
 import { audio } from './audio.js';
@@ -102,7 +102,7 @@ const methods = {
     const offP = progress.on((type) => {
       if (['profile', 'account', 'coins', 'cloud', 'synced', 'changed'].includes(type)) this._renderProfile();
     });
-    this.modal({
+    const wrap = this.modal({
       title: t('profile'),
       body,
       cls: 'profile-modal',
@@ -111,6 +111,11 @@ const methods = {
         this._profileBody = null;
       },
     });
+    wrap._relang = () => {
+      this.retitle(wrap, t('profile'));
+      this._profileHtml = null;
+      this._renderProfile();
+    };
   },
 
   _renderProfile() {
@@ -192,22 +197,43 @@ const methods = {
 
   // ─── Avatar seçimi ───
   openAvatarPicker() {
-    const cur = progress.avatar || 'a0';
-    const items = [];
-    if (photo()) items.push({ id: 'g', html: avatarHTML('g', photo(), 'md'), label: t('googlePhoto') });
-    for (const id of AVATAR_IDS) items.push({ id, html: avatarHTML(id, '', 'md') });
-    const body = el(`<div class="av-grid">${items
-      .map((it) => `<button class="av-item ${it.id === cur ? 'sel' : ''}" data-id="${it.id}" aria-label="${esc(it.label || it.id)}">${it.html}</button>`)
-      .join('')}</div>`);
-    const wrap = this.modal({ title: t('chooseAvatar'), body, cls: 'small' });
+    const cur = progress.avatar === 'g' ? 'g' : resolveAvatar(progress.avatar);
+    const lv = progress.level;
+    const item = (id, html, label, need = 0) =>
+      `<button class="av-item ${id === cur ? 'sel' : ''} ${need > lv ? 'locked' : ''}" data-id="${id}" data-need="${need}" aria-label="${esc(label)}">${html}${
+        need > lv ? `<em class="av-lock">${ICON.lock}<span>${t('avLockedTag', { n: need })}</span></em>` : need ? `<em class="av-legend">★</em>` : ''
+      }</button>`;
+    let html = '';
+    if (photo()) html += `<h4 class="av-cat">${t('avc_photo')}</h4><div class="av-grid">${item('g', avatarHTML('g', photo(), 'md'), t('googlePhoto'))}</div>`;
+    for (const cat of AVATAR_CATS) {
+      const list = AVATARS.filter((a) => a.cat === cat);
+      html += `<h4 class="av-cat">${t('avc_' + cat)}</h4><div class="av-grid">${list.map((a) => item(a.id, avatarHTML(a.id, '', 'md'), t('avc_' + cat), a.lvl)).join('')}</div>`;
+    }
+    const body = el(`<div class="av-pick">${html}</div>`);
+    const wrap = this.modal({ title: t('chooseAvatar'), body, cls: 'avatar-modal' });
     body.querySelectorAll('.av-item').forEach((b) =>
       tap(b, () => {
+        const need = +b.dataset.need || 0;
+        if (need > progress.level) {
+          haptics.light();
+          this.toast(t('avLocked', { n: need }), 'lock');
+          b.classList.remove('nope');
+          void b.offsetWidth;
+          b.classList.add('nope');
+          return;
+        }
         progress.setAvatar(b.dataset.id);
         haptics.medium();
         this.closeModal(wrap);
         this.renderHome();
       })
     );
+    // Seçilmiş avatar görünən yerdə olsun
+    requestAnimationFrame(() => {
+      const sel = $('.av-item.sel', body);
+      const box = $('.modal', wrap);
+      if (sel && box && sel.offsetTop > box.clientHeight * 0.6) box.scrollTop = sel.offsetTop - box.clientHeight / 2;
+    });
   },
 
   // ─── Ad ───

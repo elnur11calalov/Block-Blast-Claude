@@ -12,8 +12,11 @@ function pentaNote(base, step) {
 // ─── Səs paketləri: alət, gamma, yerləşdirmə səsi və fon musiqisi ───
 // sfxGain / musicGain: paketlər arası həcm balansı (OfflineAudioContext ilə ölçülüb,
 // hədəf — Prizma paketinin səviyyəsi)
-// inst: bell | glass | marimba | chip | koto | saw
-// place: thud | tink | wood | blip | taiko | kick
+// inst: bell | glass | box | marimba | chip | koto | fm | saw
+// place: thud | tink | tick | wood | blip | taiko | warp | kick
+// Hər paketin öz "imzası" var (eyni səslənməsinlər — tools: scratch simil ölçüsü):
+//   clearStyle — təmizləmə notlarının naxışı, sparkle — parıltı qatı, boom — çox xətt zərbəsi,
+//   comboStyle — seriya səsi
 const PACKS = {
   prism: {
     sfxGain: 1,
@@ -22,6 +25,10 @@ const PACKS = {
     scale: [0, 2, 4, 7, 9],
     base: 72,
     place: 'thud',
+    clearStyle: 'run',
+    sparkle: 'shimmer',
+    boom: 'sub',
+    comboStyle: 'rise',
     music: {
       bpm: 72,
       chords: [
@@ -42,10 +49,15 @@ const PACKS = {
     musicGain: 1,
     inst: 'glass',
     scale: [0, 2, 4, 7, 11],
-    base: 79,
+    base: 84,
     place: 'tink',
+    clearStyle: 'chord',
+    sparkle: 'glass',
+    boom: null,
+    comboStyle: 'gliss',
     music: {
-      bpm: 60,
+      bpm: 64,
+      arp: true,
       chords: [
         { root: 40, pad: [56, 59, 63, 66] },
         { root: 37, pad: [52, 56, 59, 63] },
@@ -64,8 +76,12 @@ const PACKS = {
     musicGain: 3,
     inst: 'marimba',
     scale: [0, 2, 4, 7, 9],
-    base: 67,
+    base: 60,
     place: 'wood',
+    clearStyle: 'tumble',
+    sparkle: 'shaker',
+    boom: 'log',
+    comboStyle: 'roll',
     music: {
       bpm: 100,
       chords: [
@@ -89,8 +105,12 @@ const PACKS = {
     musicGain: 5,
     inst: 'box',
     scale: [0, 2, 4, 5, 7, 9, 11],
-    base: 79,
+    base: 76,
     place: 'tick',
+    clearStyle: 'waltz',
+    sparkle: 'ratchet',
+    boom: 'clock',
+    comboStyle: 'waltz',
     music: {
       bpm: 92,
       bar: 12,
@@ -115,8 +135,15 @@ const PACKS = {
     scale: [0, 2, 7, 9, 14],
     base: 74,
     place: 'warp',
+    clearStyle: 'sweep',
+    sparkle: 'warp',
+    boom: 'deep',
+    comboStyle: 'laser',
+    echo: true,
     music: {
-      bpm: 66,
+      bpm: 84,
+      arp: true,
+      bass: true,
       chords: [
         { root: 38, pad: [50, 57, 62, 64] },
         { root: 41, pad: [53, 60, 65, 67] },
@@ -131,12 +158,16 @@ const PACKS = {
   },
   // Arkada: 8-bit kvadrat dalğalar, arpecio, çip baraban
   arcade: {
-    sfxGain: 2.0,
+    sfxGain: 2.6,
     musicGain: 3.6,
     inst: 'chip',
     scale: [0, 4, 7, 12, 16],
     base: 72,
     place: 'blip',
+    clearStyle: 'arp',
+    sparkle: 'chipnoise',
+    boom: 'chipdrop',
+    comboStyle: 'powerup',
     music: {
       bpm: 128,
       chords: [
@@ -156,12 +187,16 @@ const PACKS = {
   },
   // Zen: koto simləri, taiko, sakit nəfəs kimi fon
   zen: {
-    sfxGain: 1.9,
+    sfxGain: 1.2,
     musicGain: 1.1,
     inst: 'koto',
-    scale: [0, 2, 3, 7, 8],
-    base: 69,
+    scale: [0, 1, 5, 7, 8],
+    base: 62,
     place: 'taiko',
+    clearStyle: 'sparse',
+    sparkle: 'breath',
+    boom: 'taiko',
+    comboStyle: 'bowl',
     music: {
       bpm: 56,
       chords: [
@@ -173,17 +208,22 @@ const PACKS = {
       melody: [69, 71, 72, 76, 77, 81, 83, 84],
       lead: 'koto',
       pad: 'sine',
+      drums: 'taiko',
       prob: [0.4, 0.16],
     },
   },
   // Retro sintez: 80-ci illər, mişar dalğası, filtr, nəbz
   synth: {
-    sfxGain: 1.9,
+    sfxGain: 2.5,
     musicGain: 3.2,
     inst: 'saw',
     scale: [0, 3, 5, 7, 10],
-    base: 69,
+    base: 57,
     place: 'kick',
+    clearStyle: 'stab',
+    sparkle: 'gate',
+    boom: 'kick',
+    comboStyle: 'echo',
     music: {
       bpm: 104,
       chords: [
@@ -472,35 +512,47 @@ class AudioEngine {
     const f = mtof(midi);
     switch (inst) {
       case 'glass':
-        this._voice({ freq: f, t, dur: dur * 1.3, gain, verb: verb + 0.3, dest });
-        this._voice({ freq: f * 2.76, t, dur: dur * 0.5, gain: gain * 0.3, verb: verb + 0.3, dest });
-        this._voice({ freq: f * 5.4, t, dur: dur * 0.22, gain: gain * 0.12, verb, dest });
+        // şüşə harmonika: yavaş giriş, iki azca fərqli ton (döyünmə), qeyri-harmonik obertonlar
+        this._voice({ freq: f, t, dur: dur * 1.6, attack: 0.014, gain: gain * 0.8, verb: verb + 0.35, dest });
+        this._voice({ freq: f * 1.0042, t, dur: dur * 1.6, attack: 0.02, gain: gain * 0.55, verb: verb + 0.35, dest });
+        this._voice({ freq: f * 2.76, t, dur: dur * 0.45, attack: 0.006, gain: gain * 0.22, verb: verb + 0.3, dest });
+        this._voice({ freq: f * 5.4, t, dur: dur * 0.18, gain: gain * 0.08, verb, dest });
         break;
       case 'marimba':
-        this._voice({ freq: f, t, dur: Math.min(0.55, dur * 0.6), attack: 0.003, gain: gain * 1.2, verb: verb * 0.5, dest });
-        this._voice({ freq: f * 4, t, dur: 0.06, attack: 0.002, gain: gain * 0.35, dest });
-        this._voice({ type: 'triangle', freq: f * 0.5, t, dur: 0.25, gain: gain * 0.25, dest });
+        // taxta lövhə + rezonator borusu: isti, qısa, "tıq" zərbəsi ilə
+        this._voice({ freq: f, t, dur: Math.min(0.6, dur * 0.65), attack: 0.003, gain: gain * 1.25, verb: verb * 0.4, dest });
+        this._voice({ freq: f, t, dur: Math.min(0.9, dur), attack: 0.03, gain: gain * 0.35, dest });
+        this._voice({ freq: f * 4, t, dur: 0.05, attack: 0.002, gain: gain * 0.3, dest });
+        this._voice({ freq: f * 9.9, t, dur: 0.018, attack: 0.001, gain: gain * 0.12, dest });
         break;
       case 'chip':
         this._voice({ type: 'square', freq: f, t, dur: Math.min(0.32, dur * 0.4), attack: 0.002, gain: gain * 0.42, filter: { freq: 5200 }, dest });
         this._voice({ type: 'square', freq: f * 2, t: t + 0.04, dur: 0.06, attack: 0.002, gain: gain * 0.18, filter: { freq: 6000 }, dest });
         break;
       case 'koto':
-        this._voice({ type: 'sawtooth', freq: f, bend: 1.015, t, dur: dur * 0.9, attack: 0.003, gain: gain * 0.55, verb, filter: { freq: f * 6, freqEnd: f * 1.5, q: 1.2 }, dest });
-        this._voice({ type: 'triangle', freq: f * 2, t, dur: dur * 0.4, attack: 0.002, gain: gain * 0.2, verb, dest });
+        // koto simi: dırnaq zərbəsi (qısa parlaq keçid) + yumşaq üçbucaq ton, yuxarıdan sürüşən (oshide)
+        this._voice({ type: 'triangle', freq: f, bend: 1.06, t, dur: dur * 1.2, attack: 0.003, gain: gain * 1.1, verb: verb + 0.15, dest });
+        this._voice({ type: 'sine', freq: f * 3, bend: 1.06, t, dur: dur * 0.3, attack: 0.002, gain: gain * 0.18, verb, dest });
+        this._voice({ type: 'square', freq: f, t, dur: 0.05, attack: 0.001, gain: gain * 0.12, filter: { freq: f * 10, freqEnd: f * 3, q: 3 }, dest });
         break;
       case 'saw':
-        this._voice({ type: 'sawtooth', freq: f, t, dur: dur * 0.7, attack: 0.004, gain: gain * 0.45, verb, filter: { freq: 3200, freqEnd: 700, q: 3 }, detune: -8, dest });
-        this._voice({ type: 'sawtooth', freq: f, t, dur: dur * 0.7, attack: 0.004, gain: gain * 0.35, verb, filter: { freq: 3200, freqEnd: 700, q: 3 }, detune: 8, dest });
+        // 80-ci illər: iki mişar (geniş) + oktava aşağı kvadrat, rezonanslı filtr "bvau" süpürməsi
+        this._voice({ type: 'sawtooth', freq: f, t, dur: dur * 0.6, attack: 0.003, gain: gain * 0.42, verb, filter: { freq: 5200, freqEnd: 420, q: 7 }, detune: -12, dest });
+        this._voice({ type: 'sawtooth', freq: f, t, dur: dur * 0.6, attack: 0.003, gain: gain * 0.34, verb, filter: { freq: 5200, freqEnd: 420, q: 7 }, detune: 12, dest });
+        this._voice({ type: 'square', freq: f / 2, t, dur: dur * 0.45, attack: 0.003, gain: gain * 0.16, filter: { freq: 900, q: 1 }, dest });
         break;
       case 'box':
-        // musiqi qutusu dilçiyi: təmiz ton + yüksək metal obertonlar, uzun sönmə
-        this._voice({ freq: f, t, dur: dur * 1.4, attack: 0.002, gain: gain * 0.9, verb: verb + 0.2, dest });
-        this._voice({ freq: f * 3.98, t, dur: dur * 0.35, attack: 0.001, gain: gain * 0.22, verb, dest });
-        this._voice({ freq: f * 7.2, t, dur: dur * 0.12, attack: 0.001, gain: gain * 0.08, dest });
+        // musiqi qutusu: barabanın mexaniki "çıqqıltısı" + bir-birindən azca fərqli iki dilçik (titrəyən səs)
+        if (dest !== this.musicBus) this._noise({ type: 'bandpass', freq: 5200, q: 6, t, dur: 0.014, attack: 0.001, gain: gain * 0.7 });
+        this._voice({ freq: f, t, dur: dur * 1.3, attack: 0.001, gain: gain * 0.75, verb: verb + 0.2, dest });
+        this._voice({ freq: f * 1.0065, t, dur: dur * 1.1, attack: 0.001, gain: gain * 0.4, verb, dest });
+        this._voice({ freq: f * 3.98, t, dur: dur * 0.3, attack: 0.001, gain: gain * 0.2, verb, dest });
+        this._voice({ freq: f * 7.2, t, dur: dur * 0.1, attack: 0.001, gain: gain * 0.07, dest });
         break;
       case 'fm':
         this._fm(f, t, dur, gain, verb, dest);
+        // kosmik əks-səda: eyni not azca sonra, sakit (yalnız oyun səslərində)
+        if (this.pack.echo && dest !== this.musicBus) this._fm(f, t + 0.19, dur * 0.8, gain * 0.32, verb + 0.3, dest);
         break;
       case 'pluck':
         this._pluck(f, this.ctx.currentTime + t);
@@ -586,36 +638,48 @@ class AudioEngine {
     const low = 200 - Math.min(size, 9) * 8;
     switch (this.pack.place) {
       case 'tink':
-        this._tone({ type: 'sine', freq: low * v, freqEnd: low * 0.6, dur: 0.12, gain: 0.3 });
-        this._tone({ type: 'sine', freq: 2200 * v, dur: 0.18, gain: 0.05, verb: 0.4 });
-        this._tone({ type: 'sine', freq: 3300 * v, dur: 0.1, gain: 0.025, verb: 0.4 });
+        // şüşələrin toqquşması: yalnız yüksək, qeyri-harmonik "cing"
+        this._tone({ type: 'sine', freq: 2637 * v, dur: 0.16, gain: 0.22, verb: 0.5 });
+        this._tone({ type: 'sine', freq: 2637 * 1.51 * v, dur: 0.09, gain: 0.12, verb: 0.5 });
+        this._tone({ type: 'sine', freq: 2637 * 2.73 * v, dur: 0.05, gain: 0.07, verb: 0.4 });
+        this._tone({ type: 'sine', freq: 330 * v, freqEnd: 220, dur: 0.06, gain: 0.12 });
+        this._noise({ type: 'highpass', freq: 6000, dur: 0.02, gain: 0.08 });
         break;
       case 'wood':
-        this._tone({ type: 'sine', freq: 330 * v, freqEnd: 300 * v, dur: 0.12, gain: 0.3 });
-        this._tone({ type: 'triangle', freq: low * v, freqEnd: low * 0.7, dur: 0.1, gain: 0.25 });
-        this._noise({ type: 'bandpass', freq: 1800, q: 3, dur: 0.03, gain: 0.16 });
+        // taxta blok: boş, səsli "tok"
+        this._tone({ type: 'sine', freq: 540 * v, freqEnd: 470 * v, dur: 0.07, gain: 0.3 });
+        this._tone({ type: 'sine', freq: 1260 * v, dur: 0.03, gain: 0.08 });
+        this._noise({ type: 'bandpass', freq: 1100, q: 9, dur: 0.05, gain: 0.32 });
         break;
       case 'blip':
-        this._tone({ type: 'square', freq: 240 * v, freqEnd: 90, dur: 0.09, gain: 0.17 });
-        this._noise({ type: 'highpass', freq: 5000, dur: 0.025, gain: 0.085 });
+        // 8-bit "bip-bop": iki pilləli kvadrat not
+        this._tone({ type: 'square', freq: 392 * v, dur: 0.045, gain: 0.042 });
+        this._tone({ type: 'square', freq: 196 * v, t: 0.045, dur: 0.06, gain: 0.05 });
+        this._tone({ type: 'triangle', freq: 98 * v, t: 0.045, dur: 0.08, gain: 0.11 });
         break;
       case 'taiko':
-        this._tone({ type: 'sine', freq: 110 * v, freqEnd: 52, dur: 0.28, gain: 0.16 });
-        this._noise({ type: 'lowpass', freq: 600, freqEnd: 200, dur: 0.12, gain: 0.06 });
+        // taiko + bambuk "kon"
+        this._tone({ type: 'sine', freq: 110 * v, freqEnd: 52, dur: 0.28, gain: 0.26 });
+        this._noise({ type: 'lowpass', freq: 600, freqEnd: 200, dur: 0.12, gain: 0.1 });
+        this._noise({ type: 'bandpass', freq: 820 * v, q: 12, dur: 0.06, gain: 0.15 });
         break;
       case 'tick':
-        this._tone({ type: 'sine', freq: low * 1.4 * v, freqEnd: low, dur: 0.08, gain: 0.34 });
-        this._tone({ type: 'sine', freq: 3200 * v, dur: 0.05, gain: 0.065 });
-        this._noise({ type: 'bandpass', freq: 4200, q: 4, dur: 0.02, gain: 0.1 });
+        // saat mexanizmi: "tik-tak" iki çıqqıltı
+        this._noise({ type: 'bandpass', freq: 4400 * v, q: 5, dur: 0.022, attack: 0.001, gain: 0.9 });
+        this._noise({ type: 'bandpass', freq: 3000 * v, q: 5, t: 0.075, dur: 0.022, attack: 0.001, gain: 0.7 });
+        this._tone({ type: 'sine', freq: 1900 * v, dur: 0.04, gain: 0.12 });
+        this._tone({ type: 'sine', freq: 260 * v, freqEnd: 180, dur: 0.05, gain: 0.16 });
         break;
       case 'warp':
-        this._tone({ type: 'sine', freq: 180 * v, freqEnd: 60, dur: 0.16, gain: 0.4 });
-        this._tone({ type: 'sine', freq: 900 * v, freqEnd: 1800, dur: 0.08, gain: 0.04, verb: 0.3 });
+        // kosmik "blup": yuxarı sürüşən ton + FM parıltı
+        this._tone({ type: 'sine', freq: 85 * v, freqEnd: 240 * v, dur: 0.14, gain: 0.32 });
+        this._fm(1320 * v, 0.02, 0.12, 0.05, 0.4);
         break;
       case 'kick':
-        this._tone({ type: 'sine', freq: 160 * v, freqEnd: 45, dur: 0.18, gain: 0.18 });
-        this._tone({ type: 'sawtooth', freq: 420 * v, freqEnd: 200, dur: 0.05, gain: 0.015 });
-        this._noise({ type: 'highpass', freq: 7000, dur: 0.03, gain: 0.02 });
+        // 808 baraban + qapalı "çık"
+        this._tone({ type: 'sine', freq: 170 * v, freqEnd: 42, dur: 0.2, gain: 0.15 });
+        this._tone({ type: 'square', freq: 900 * v, freqEnd: 300, dur: 0.02, gain: 0.015 });
+        this._noise({ type: 'highpass', freq: 7000, t: 0.02, dur: 0.04, gain: 0.022 });
         break;
       default:
         this._tone({ type: 'triangle', freq: low * v, freqEnd: low * 0.5 * v, dur: 0.13, gain: 0.42 });
@@ -631,22 +695,151 @@ class AudioEngine {
 
   clear(lines, combo) {
     if (!this._can()) return;
-    const base = this.pack.base + Math.min(combo, 10) * 2; // seriyaya görə tonu qaldır
-    const notes = 2 + Math.min(lines, 5);
-    for (let i = 0; i < notes; i++) {
-      this._note(this._deg(i * 2 - 2, base), i * 0.055, 0.13 + lines * 0.012, 0.8, 0.6);
+    const P = this.pack;
+    const base = P.base + Math.min(combo, 10) * 2; // seriyaya görə tonu qaldır
+    const n = 2 + Math.min(lines, 5);
+    const g = 0.13 + lines * 0.012;
+    const D = (k) => this._deg(k, base);
+    switch (P.clearStyle) {
+      case 'chord': // kristal: bütün notlar bir anda "çalınır" (geniş akkord)
+        for (let i = 0; i < n; i++) this._note(D(i * 2 - 1), i * 0.022, g * 0.8, 1.3, 0.8);
+        break;
+      case 'waltz': // musiqi qutusu: üçlük qruplar (vals)
+        for (let i = 0; i < n + 1; i++) this._note(D(i), Math.floor(i / 3) * 0.27 + (i % 3) * 0.09, g * (i % 3 === 0 ? 1.1 : 0.75), 1.0, 0.6);
+        break;
+      case 'tumble': // marimba: hər not iki zərbə (tremolo)
+        for (let i = 0; i < n; i++) {
+          const m = D(i * 2 - 2);
+          this._note(m, i * 0.075, g, 0.5, 0.3);
+          this._note(m, i * 0.075 + 0.036, g * 0.55, 0.4, 0.3);
+        }
+        break;
+      case 'arp': // arkada: sürətli arpecio
+        for (let i = 0; i < n + 3; i++) this._note(D(i), i * 0.034, g * 0.85, 0.2, 0.1);
+        break;
+      case 'sparse': // zen: seyrək, sakit notlar
+        for (let i = 0; i < Math.min(n, 4); i++) this._note(D(i * 2 - 1), i * 0.13, g * 1.05, 1.6, 0.8);
+        break;
+      case 'sweep': // kosmos: yuxarı sürüşmə + FM zənglər
+        this._tone({ type: 'sine', freq: mtof(base - 12), freqEnd: mtof(base + 12), dur: 0.32, gain: 0.07, verb: 0.7 });
+        for (let i = 0; i < n; i++) this._note(D(i * 2 - 2), 0.08 + i * 0.06, g * 0.9, 1.0, 0.8);
+        break;
+      case 'stab': {
+        // retro: akkord "zərbələri" (iki dəfə, ikincisi oktava yuxarı)
+        const ch = [0, 2, 4].map((k) => D(k));
+        ch.forEach((m) => this._note(m, 0, g, 0.5, 0.35));
+        ch.forEach((m) => this._note(m + 12, 0.13, g * 0.8, 0.45, 0.45));
+        if (lines >= 3) ch.forEach((m) => this._note(m + 7, 0.26, g * 0.55, 0.6, 0.5));
+        break;
+      }
+      default:
+        for (let i = 0; i < n; i++) this._note(D(i * 2 - 2), i * 0.055, g, 0.8, 0.6);
     }
-    // parıltı "şşş"
-    this._noise({ type: 'highpass', freq: 3500, freqEnd: 9000, q: 0.7, dur: 0.45, attack: 0.05, gain: 0.06 + lines * 0.012, verb: 0.4 });
-    if (lines >= 2) {
-      this._tone({ type: 'sine', freq: 120, freqEnd: 48, dur: 0.35, gain: 0.32 + Math.min(lines, 4) * 0.05 });
+    this._sparkle(P.sparkle, lines);
+    if (lines >= 2) this._boom(P.boom, lines);
+  }
+
+  // Təmizləmənin parıltı qatı (paketə görə)
+  _sparkle(kind, lines) {
+    const L = Math.min(lines, 5);
+    switch (kind) {
+      case 'glass':
+        for (let i = 0; i < 4 + L * 2; i++) this._tone({ type: 'sine', freq: 3000 + Math.random() * 4200, t: Math.random() * 0.45, dur: 0.12, gain: 0.018, verb: 0.7 });
+        break;
+      case 'ratchet': // qutunun yayını qurmaq: kiçik çıqqıltılar
+        for (let i = 0; i < 5 + L * 2; i++) this._noise({ type: 'bandpass', freq: 3600, q: 8, t: 0.05 + i * 0.032, dur: 0.01, attack: 0.001, gain: 0.08 });
+        break;
+      case 'shaker':
+        for (let i = 0; i < 3 + L; i++) this._noise({ type: 'bandpass', freq: 5500, q: 1.5, t: i * 0.085, dur: 0.06, attack: 0.01, gain: i % 2 ? 0.04 : 0.065 });
+        break;
+      case 'chipnoise':
+        for (let i = 0; i < 4 + L; i++) this._tone({ type: 'square', freq: 900 + Math.random() * 2400, t: 0.04 + i * 0.03, dur: 0.025, gain: 0.025 });
+        break;
+      case 'breath': // bambuk fleyta nəfəsi
+        this._noise({ type: 'bandpass', freq: 900, freqEnd: 1500, q: 2.5, dur: 0.9, attack: 0.25, gain: 0.05 + L * 0.008, verb: 0.7 });
+        break;
+      case 'warp':
+        this._tone({ type: 'sine', freq: 2400, freqEnd: 240, t: 0.05, dur: 0.45, gain: 0.03, verb: 0.8 });
+        this._noise({ type: 'bandpass', freq: 600, freqEnd: 6000, q: 3, dur: 0.6, attack: 0.2, gain: 0.04 + L * 0.008, verb: 0.6 });
+        break;
+      case 'gate': // qapalı reverb tələsi (80-ci illər)
+        this._noise({ type: 'bandpass', freq: 1800, q: 0.8, t: 0.13, dur: 0.16, attack: 0.002, gain: 0.16 + L * 0.02, verb: 0.5 });
+        break;
+      default:
+        this._noise({ type: 'highpass', freq: 3500, freqEnd: 9000, q: 0.7, dur: 0.45, attack: 0.05, gain: 0.06 + L * 0.012, verb: 0.4 });
+    }
+  }
+
+  // Bir neçə xətt birdən — dərin zərbə (paketə görə)
+  _boom(kind, lines) {
+    const k = Math.min(lines, 4) * 0.05;
+    switch (kind) {
+      case null:
+      case undefined:
+        if (kind === null) this._note(this.pack.base - 24, 0, 0.1 + k * 0.5, 1.6, 0.9);
+        else this._tone({ type: 'sine', freq: 120, freqEnd: 48, dur: 0.35, gain: 0.32 + k });
+        break;
+      case 'clock':
+        this._note(this.pack.base - 24, 0.02, 0.13, 1.2, 0.6);
+        break;
+      case 'log':
+        this._tone({ type: 'sine', freq: 170, freqEnd: 120, dur: 0.25, gain: 0.3 + k });
+        this._noise({ type: 'bandpass', freq: 480, q: 6, dur: 0.1, gain: 0.2 });
+        break;
+      case 'chipdrop':
+        this._tone({ type: 'square', freq: 320, freqEnd: 60, dur: 0.22, gain: 0.07 + k * 0.3 });
+        break;
+      case 'taiko':
+        this._tone({ type: 'sine', freq: 100, freqEnd: 44, dur: 0.5, gain: 0.34 + k });
+        this._noise({ type: 'lowpass', freq: 500, freqEnd: 150, dur: 0.2, gain: 0.12 });
+        break;
+      case 'deep':
+        this._tone({ type: 'sine', freq: 72, freqEnd: 26, dur: 0.95, gain: 0.36 + k });
+        break;
+      case 'kick':
+        this._tone({ type: 'sine', freq: 150, freqEnd: 40, dur: 0.28, gain: 0.34 + k });
+        this._noise({ type: 'highpass', freq: 6000, dur: 0.05, gain: 0.04 });
+        break;
+      default:
+        this._tone({ type: 'sine', freq: 120, freqEnd: 48, dur: 0.35, gain: 0.32 + k });
     }
   }
 
   combo(n) {
     if (!this._can()) return;
-    const base = this.pack.base + 4 + Math.min(n, 12);
-    for (let i = 0; i < 3; i++) this._note(base + i * 4, 0.12 + i * 0.06, 0.09, 0.5, 0.6);
+    const P = this.pack;
+    const base = P.base + 4 + Math.min(n, 12);
+    switch (P.comboStyle) {
+      case 'gliss': // kristal: sürətli qlissando
+        for (let i = 0; i < 6; i++) this._note(this._deg(i + 3), 0.1 + i * 0.03, 0.07, 0.8, 0.7);
+        break;
+      case 'waltz':
+        for (let i = 0; i < 3; i++) this._note(base + [0, 4, 7][i], 0.12 + i * 0.13, i === 0 ? 0.11 : 0.08, 0.7, 0.6);
+        break;
+      case 'roll': // marimba tremolo, sonra kvinta
+        for (let i = 0; i < 6; i++) this._note(i < 4 ? base : base + 7, 0.1 + i * 0.04, i % 2 ? 0.06 : 0.09, 0.35, 0.3);
+        break;
+      case 'powerup': // arkada: "güc artdı" pillələri
+        for (let i = 0; i < 8; i++) this._tone({ type: 'square', freq: mtof(base - 12 + i * 2), t: 0.08 + i * 0.028, dur: 0.04, gain: 0.04 });
+        break;
+      case 'bowl': // zen: oxuyan kasa (uzun, döyünən)
+        this._voice({ freq: mtof(base + 12), t: 0.1, dur: 2.2, attack: 0.02, gain: 0.07, verb: 0.9 });
+        this._voice({ freq: mtof(base + 12) * 1.006, t: 0.1, dur: 2.2, attack: 0.03, gain: 0.05, verb: 0.9 });
+        this._voice({ freq: mtof(base + 12) * 2.71, t: 0.1, dur: 0.9, attack: 0.01, gain: 0.015, verb: 0.9 });
+        break;
+      case 'laser': // kosmos: lazer atəşləri
+        for (let i = 0; i < 3; i++) this._tone({ type: 'sawtooth', freq: 2600 - i * 300, freqEnd: 260, t: 0.1 + i * 0.09, dur: 0.13, gain: 0.055, verb: 0.5 });
+        this._note(base + 7, 0.36, 0.14, 0.6, 0.7);
+        break;
+      case 'echo': // retro: əks-sədalı arpecio
+        [0, 7, 12, 19].forEach((m, i) => {
+          this._note(base + m - 12, 0.1 + i * 0.09, 0.08, 0.3, 0.3);
+          this._note(base + m - 12, 0.1 + i * 0.09 + 0.18, 0.03, 0.3, 0.4);
+        });
+        break;
+      default:
+        for (let i = 0; i < 3; i++) this._note(base + i * 4, 0.12 + i * 0.06, 0.09, 0.5, 0.6);
+    }
   }
 
   perfect() {
@@ -664,13 +857,21 @@ class AudioEngine {
 
   coin() {
     if (!this._can()) return;
-    if (this.pack.inst === 'chip') {
+    const inst = this.pack.inst;
+    if (inst === 'chip') {
       this._tone({ type: 'square', freq: mtof(95), dur: 0.07, gain: 0.05 });
       this._tone({ type: 'square', freq: mtof(100), t: 0.07, dur: 0.2, gain: 0.05 });
       return;
     }
-    this._bell(95, 0, 0.08, 0.25, 0.3);
-    this._bell(100, 0.07, 0.08, 0.4, 0.3);
+    if (inst === 'bell') {
+      this._bell(95, 0, 0.08, 0.25, 0.3);
+      this._bell(100, 0.07, 0.08, 0.4, 0.3);
+      return;
+    }
+    // qalan paketlər: öz aləti ilə iki yüksək not
+    const top = this.pack.base + 12 + (this.pack.base < 70 ? 12 : 0);
+    this._note(top + 7, 0, 0.075, 0.3, 0.3);
+    this._note(top + 12, 0.07, 0.075, 0.45, 0.35);
   }
 
   reward() {
@@ -810,6 +1011,9 @@ class AudioEngine {
       if (inBar % 2 === 1) hat(0.03, 9000, 0.03);
       if (inBar % 8 === 0) this._voice({ type: 'square', freq: 110, t, dur: 0.07, gain: 0.05, filter: { freq: 900 }, dest: mus });
       if (inBar % 8 === 4) hat(0.06, 2000, 0.09);
+    } else if (kind === 'taiko') {
+      if (inBar === 0 || inBar === 6) this._voice({ type: 'sine', freq: inBar ? 70 : 58, bend: 1.6, t, dur: 0.45, gain: inBar ? 0.08 : 0.12, dest: mus });
+      if (inBar === 12) hat(0.03, 900, 0.08);
     } else if (kind === 'synth') {
       if (inBar % 4 === 0) {
         const t0 = ctx.currentTime + t;

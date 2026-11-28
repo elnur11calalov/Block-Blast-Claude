@@ -23,6 +23,7 @@ const ASSETS = [
   'js/ui-journey.js',
   'js/ui.js',
   'js/icons.js',
+  'js/avatars.js',
   'js/audio.js',
   'js/haptics.js',
   'js/storage.js',

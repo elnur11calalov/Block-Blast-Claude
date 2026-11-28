@@ -259,7 +259,12 @@ const methods = {
 
   // ─── Səviyyə girişi ───
   openLevelIntro(n) {
-    if (this.hasModal()) while (this.hasModal()) this.closeModal();
+    // Açıq pəncərə varsa (məs. qələbə) — yeni pəncərə onun üstündə açılır, köhnəsi sonra götürülür
+    if (this.hasModal()) return this.replaceModals(() => this._levelIntro(n), true);
+    this._levelIntro(n);
+  },
+
+  _levelIntro(n) {
     const lv = getLevel(n);
     const stars = progress.advStars(n);
     const [s2, s3] = starThresholds(lv);
@@ -369,7 +374,7 @@ const methods = {
       ${this._advChestsReady() ? `<div class="aw-world">${ACH_ICON.weekly}<span>${t('chestReady')}</span></div>` : ''}
     </div>`);
     const buttons = [];
-    if (n < TOTAL_LEVELS) buttons.push({ label: t('nextLevel'), cls: 'primary big', icon: 'play', onClick: () => (setTimeout(() => this.openLevelIntro(n + 1), 240), true) });
+    if (n < TOTAL_LEVELS) buttons.push({ label: t('nextLevel'), cls: 'primary big', icon: 'play', onClick: () => (this.openLevelIntro(n + 1), false) });
     buttons.push({ label: t('map'), cls: n < TOTAL_LEVELS ? 'secondary' : 'primary big', icon: 'flag', onClick: () => (this.handlers.advMap(), true) });
     this.modal({ title: t('advComplete'), body, cls: 'aw-modal gameover record', buttons, dismissable: false });
     // ulduzlar bir-bir səslə

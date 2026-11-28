@@ -2051,6 +2051,87 @@ svg {
   border-color: var(--gold1);
   box-shadow: 0 0 16px rgba(255, 200, 80, 0.5);
 }
+/* Avatar seçimi: kateqoriyalar, əfsanəvi və bağlı avatarlar */
+.avatar-modal .modal {
+  width: min(100%, 430px);
+}
+.av-cat {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 14px 2px 8px;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.62);
+  text-align: left;
+}
+.av-cat:first-child {
+  margin-top: 2px;
+}
+.av-cat::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.18), transparent);
+}
+.av-item {
+  position: relative;
+}
+.av-item.locked .avatar {
+  filter: grayscale(0.85) brightness(0.55);
+}
+.av-lock {
+  position: absolute;
+  left: 50%;
+  bottom: -2px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 6px 2px 4px;
+  border-radius: 9px;
+  background: #1b1240;
+  border: 1px solid rgba(255, 210, 90, 0.55);
+  color: var(--gold1);
+  font-size: 10px;
+  font-weight: 900;
+  font-style: normal;
+  white-space: nowrap;
+}
+.av-lock svg {
+  width: 11px;
+  height: 11px;
+}
+.av-legend {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(180deg, #ffe27a, #e9a114);
+  color: #5a3300;
+  font-size: 11px;
+  font-style: normal;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+}
+.av-item.nope {
+  animation: avNope 0.35s;
+}
+@keyframes avNope {
+  20%,
+  60% {
+    transform: translateX(-4px);
+  }
+  40%,
+  80% {
+    transform: translateX(4px);
+  }
+}
 
 /* Ad dəyişmə */
 .name-input {
@@ -3482,17 +3563,45 @@ svg {
   height: 16px;
 }
 
-/* ───────── Pəncərələr üst-üstə: titrəmə olmasın ───────── */
-/* Alttakı pəncərə gizlənir (üst-üstə iki pəncərə görünmür) */
-.modal-wrap.under .modal {
-  opacity: 0;
-  transform: scale(0.96);
-  pointer-events: none;
-  transition: transform 0.2s, opacity 0.15s;
-}
-/* Üstdəki pəncərə ikinci qaranlıq fon gətirmir */
+/* ───────── Pəncərələr üst-üstə: ekran heç vaxt "gedib-gəlmir" ───────── */
+/* Qayda: alttakı pəncərə HEÇ VAXT sönmür (şəffaflığı 1 qalır) — yalnız azca geri çəkilir və qaralır.
+   Üstdəki onun üzərində açılır/bağlanır. Beləliklə keçidin heç bir kadrında arxadakı ekran görünmür. */
 .modal-wrap.stacked .modal-backdrop {
+  background: rgba(6, 2, 22, 0.52);
+  transition: opacity 0.2s;
+}
+/* üstdəki pəncərə ilk kadrdan tam qatıdır — iki pəncərənin yazıları üst-üstə görünmür */
+.modal-wrap.stacked .modal {
+  opacity: 1;
+  transform: translateY(16px) scale(0.94);
+  transition: transform 0.3s var(--spring), opacity 0.1s;
+}
+.modal-wrap.stacked.open .modal {
+  transform: none;
+}
+.modal-wrap.stacked.closing .modal {
+  opacity: 0;
+  transform: translateY(14px) scale(0.95);
+  transition: transform 0.16s, opacity 0.1s;
+}
+.modal-wrap.under .modal,
+.modal-wrap.open.under .modal {
+  opacity: 1;
+  transform: scale(0.95);
+  pointer-events: none;
+  transition: transform 0.32s var(--spring);
+}
+/* Əvəzetmə (replaceModals): yeni pəncərə köhnəsinin üstündə açılır, ikinci qaranlıq fon gətirmir;
+   köhnəsi yenisi göründükdən sonra yumşaq sönür */
+.modal-wrap.swap .modal-backdrop {
   background: transparent;
+}
+.modal-wrap.gone .modal,
+.modal-wrap.open.gone .modal {
+  opacity: 0;
+  transform: scale(0.95);
+  pointer-events: none;
+  transition: opacity 0.18s 0.08s, transform 0.25s;
 }
 /* Pəncərə açıqkən arxa fondakı fasiləsiz animasiyalar dayanır:
    alt qatlar hər kadr yenidən çəkilmir — zəif cihazlarda yanıb-sönmə və titrəmə olmur */

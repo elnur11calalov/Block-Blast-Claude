@@ -1,3 +1,4 @@
+import { avatarSvg } from './avatars.js';
 // SVG ikonlar (xarici fayl tələb etmir)
 const S = (body, vb = '0 0 24 24') =>
   `<svg viewBox="${vb}" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
@@ -39,51 +40,17 @@ export const ICON = {
   fire: S('<path d="M12 3c1 4 5 5.5 5 10a5 5 0 0 1-10 0c0-2.5 1.5-3.5 2-5.5.8 1.2 1.5 1.6 2.2 1.8C11.5 7 11.5 5 12 3z" fill="currentColor" fill-opacity=".25"/>'),
 };
 
-// ─── Oyun daxili avatarlar (12 ədəd, SVG) ───
-const AV_SYMBOLS = [
-  'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z',
-  'M3 8.5l4.6 3.8L12 5l4.4 7.3L21 8.5 19.2 18H4.8z',
-  'M12 20.5S3.5 15.4 3.5 9.6A4.6 4.6 0 0 1 12 7a4.6 4.6 0 0 1 8.5 2.6c0 5.8-8.5 10.9-8.5 10.9z',
-  'M13.5 2 4.5 13.5h6L9.5 22l9-11.5h-6z',
-  'M19.5 14.6A8 8 0 0 1 9.4 4.5a8 8 0 1 0 10.1 10.1z',
-  'M12 2.5c1 4 5 5.5 5 10.5a5 5 0 0 1-10 0c0-2.8 1.6-4 2.2-6.2.9 1.3 1.6 1.8 2.4 2C11.6 7 11.4 4.8 12 2.5z',
-  'M5 20c0-8.5 5.3-14.6 15-16 0 10.4-6.1 15.6-14 15.6zM5.5 19.5l7-7',
-  'M6.5 4h11l4 5.5L12 21 2.5 9.5z',
-  'M9 17.5a2.5 2.5 0 1 1-2-2.45V5.2l12-2.2v11.5a2.5 2.5 0 1 1-2-2.45V6.4L9 7.9z',
-  'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4z',
-  'M12 3a4 4 0 0 1 4 4 4 4 0 0 1 4 4 4 4 0 0 1-4 4 4 4 0 0 1-8 0 4 4 0 0 1-4-4 4 4 0 0 1 4-4 4 4 0 0 1 4-4z',
-  'M12 2.5 14 9h7l-5.6 4.2 2.1 6.8L12 15.8 6.5 20l2.1-6.8L3 9h7z',
-];
-const AV_COLORS = [
-  ['#ff7aa0', '#e0245a'],
-  ['#ffd24a', '#ff8a1f'],
-  ['#ff6b8b', '#b8164a'],
-  ['#7ff6ff', '#1aa7d6'],
-  ['#b59cff', '#5a35e0'],
-  ['#ffb35c', '#e8501f'],
-  ['#7af0b0', '#12a866'],
-  ['#8fe3ff', '#4f7bff'],
-  ['#e3a8ff', '#a43be8'],
-  ['#ffe680', '#e0a40b'],
-  ['#ff9ad5', '#d43fa0'],
-  ['#9fffe9', '#18b8a5'],
-];
-export const AVATAR_IDS = AV_SYMBOLS.map((_, i) => 'a' + i);
-
-function avatarSvg(id) {
-  const i = Math.max(0, AVATAR_IDS.indexOf(id));
-  const [c1, c2] = AV_COLORS[i];
-  return `<svg viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="avg${i}" x1="0" y1="0" x2="0.6" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient></defs><rect width="48" height="48" rx="14" fill="url(#avg${i})"/><rect x="3" y="3" width="42" height="20" rx="11" fill="#fff" fill-opacity=".18"/><g transform="translate(10 10) scale(1.17)"><path d="${AV_SYMBOLS[i]}" fill="#fff" stroke="#fff" stroke-width=".6" stroke-linejoin="round" opacity=".95"/></g></svg>`;
-}
+// ─── Oyun daxili avatarlar: avatars.js (qəhrəmanlar, şəhər, gələcək, vəhşi, güc) ───
+export { AVATAR_IDS, AVATARS, AVATAR_CATS, resolveAvatar, avatarLevel } from './avatars.js';
 
 export function safePhotoUrl(url) {
   return typeof url === 'string' && /^https:\/\/[^\s"'<>()\\]+$/.test(url) && url.length < 600 ? url : '';
 }
 
-// avatarId: 'a0'..'a11' və ya 'g' (Google şəkli)
+// avatarId: avatars.js-dəki id (köhnə 'a0'..'a11' də olur) və ya 'g' (Google şəkli)
 export function avatarHTML(avatarId, photo, cls = '') {
   const url = avatarId === 'g' ? safePhotoUrl(photo) : '';
-  const base = avatarSvg(avatarId === 'g' || !avatarId ? 'a0' : avatarId);
+  const base = avatarSvg(avatarId === 'g' ? '' : avatarId);
   const img = url ? `<img src="${url}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : '';
   return `<span class="avatar ${cls}">${base}${img}</span>`;
 }
