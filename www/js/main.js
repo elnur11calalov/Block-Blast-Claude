@@ -319,7 +319,32 @@ if (Cap && Cap.isNativePlatform && Cap.isNativePlatform()) {
   // Oflayn rejim (PWA) — sandbox/iframe mühitində icazə olmaya bilər
   window.addEventListener('load', () => {
     try {
-      if (location.protocol === 'https:' && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+      if (location.protocol === 'https:' && 'serviceWorker' in navigator) {
+        // Veb yeniləmələri: yeni versiya yerləşdiriləndə brauzer onu avtomatik götürür.
+        // Köhnə service worker idarə edirdisə və yenisi aktivləşdisə — səhifə bir dəfə yenilənir
+        // (oyun gedirsə, oyunçu menyuya qayıdanda).
+        const hadController = !!navigator.serviceWorker.controller;
+        let pendingReload = false;
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          if (!hadController || pendingReload) return;
+          pendingReload = true;
+          const tryReload = () => {
+            if (ui.screen === 'game' || ui.hasModal()) return setTimeout(tryReload, 4000);
+            game.save();
+            progress.save(true);
+            location.reload();
+          };
+          tryReload();
+        });
+        navigator.serviceWorker
+          .register('sw.js', { updateViaCache: 'none' })
+          .then((reg) => {
+            // tətbiq uzun müddət açıq qalanda da yeniləməni yoxla
+            document.addEventListener('visibilitychange', () => !document.hidden && reg.update().catch(() => {}));
+            setInterval(() => reg.update().catch(() => {}), 30 * 60 * 1000);
+          })
+          .catch(() => {});
+      }
     } catch {
       /* dəstəklənmir */
     }

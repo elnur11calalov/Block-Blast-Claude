@@ -1,0 +1,65 @@
+name: Avtomatik birləşdirmə (main) + veb
+
+# Claude Code hər sessiyada fərqli budağa (ccr-..., claude/...) push edə bilər.
+# Bu iş axını hər belə push-dan sonra:
+#  1) unit testləri işlədir (uğursuzdursa — heç nə birləşdirilmir);
+#  2) budağı main-ə birləşdirir (mümkünsə fast-forward, yoxsa birləşdirmə commit-i);
+#  3) repozitoriyanın əsas (default) budağı main deyilsə, onu da main-ə çatdırır —
+#     yeni sessiyalar həmişə ən yeni koddan başlasın;
+#  4) veb versiyanı (GitHub Pages) yenidən yerləşdirir.
+# Toqquşma (konflikt) olarsa iş axını dayanır və qırmızı görünür — main-ə toxunulmur.
+on:
+  push:
+    branches-ignore: [main, gh-pages]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: sync-main
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Unit testlər
+        run: npm test
+      - name: main budağına birləşdir
+        id: merge
+        env:
+          BR: ${{ github.ref_name }}
+          DEF: ${{ github.event.repository.default_branch }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin main "$BR"
+          git checkout -B main origin/main
+          if git merge-base --is-ancestor "origin/$BR" origin/main; then
+            echo "Budaq artıq main-in içindədir."
+          elif git merge-base --is-ancestor origin/main "origin/$BR"; then
+            git merge --ff-only "origin/$BR"
+          else
+            git merge --no-edit -m "Avtomatik birləşdirmə: $BR → main" "origin/$BR"
+          fi
+          git push origin main
+          # Əsas budaq main deyilsə — onu da main-ə çatdır (yalnız irəli; tarix yenidən yazılmır)
+          TARGET="main"
+          if [ "$DEF" != "main" ]; then
+            if git push origin "main:$DEF"; then TARGET="$DEF"; else echo "::warning::$DEF budağı main-ə çatdırıla bilmədi"; fi
+          fi
+          echo "target=$TARGET" >> "$GITHUB_OUTPUT"
+      - name: Veb versiyanı yerləşdir
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pages.yml --ref "${{ steps.merge.outputs.target }}"

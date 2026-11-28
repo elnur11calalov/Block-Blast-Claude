@@ -1,5 +1,8 @@
 name: Veb versiya (GitHub Pages)
 
+# Veb versiya həmişə ən yeni koddan yığılır:
+#  • main-ə push olanda (əllə birləşdirmə)
+#  • "Avtomatik birləşdirmə" iş axını hər budaqdan sonra bunu özü işə salır (workflow_dispatch)
 on:
   push:
     branches: [main]
@@ -23,6 +26,13 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      # Service worker keşinin adı hər yerləşdirmədə dəyişir → brauzerlər köhnə faylları atır
+      - name: Versiya möhürü
+        run: |
+          SHORT="${GITHUB_SHA::8}"
+          sed -i -E "s/const CACHE = 'prizma-[^']*';/const CACHE = 'prizma-${SHORT}';/" www/sw.js
+          grep -n "const CACHE" www/sw.js
+          printf '{"sha":"%s","built":"%s"}\n' "$GITHUB_SHA" "$(date -u +%FT%TZ)" > www/version.json
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

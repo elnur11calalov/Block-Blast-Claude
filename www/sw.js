@@ -1,4 +1,6 @@
 // Service Worker — oyunu tam oflayn işlədir
+// Keşin adı hər veb yerləşdirməsində avtomatik dəyişir (pages.yml commit SHA-sını yazır) —
+// köhnə versiyanın faylları brauzerdə qalmır
 const CACHE = 'prizma-v1.4.0';
 const ASSETS = [
   './',
@@ -52,7 +54,13 @@ const ASSETS = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  // cache: 'reload' — quraşdırma brauzerin köhnə HTTP keşindən deyil, serverdən yükləyir
+  e.waitUntil(
+    caches
+      .open(CACHE)
+      .then((c) => c.addAll(ASSETS.map((u) => new Request(u, { cache: 'reload' }))))
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener('activate', (e) => {
@@ -64,21 +72,25 @@ self.addEventListener('activate', (e) => {
   );
 });
 
-// Əvvəlcə keş, arxa planda yenilə (stale-while-revalidate)
+// Əvvəlcə şəbəkə (həmişə ən yeni versiya), oflayn olanda keş (network-first).
+// cache: 'no-cache' — brauzerin HTTP keşi də yoxlanılır (GitHub Pages 10 dəqiqəlik keş verir),
+// fayl dəyişməyibsə server qısa 304 cavabı qaytarır.
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
   e.respondWith(
     caches.open(CACHE).then((cache) =>
-      cache.match(req, { ignoreSearch: true }).then((hit) => {
-        const net = fetch(req)
-          .then((res) => {
-            if (res && res.ok) cache.put(req, res.clone());
-            return res;
-          })
-          .catch(() => hit);
-        return hit || net;
-      })
+      fetch(req, { cache: 'no-cache' })
+        .then((res) => {
+          if (res && res.ok) cache.put(req, res.clone());
+          return res;
+        })
+        .catch(() => cache.match(req, { ignoreSearch: true }).then((hit) => hit || cache.match('index.html')))
     )
   );
+});
+
+// Səhifə yeni versiyanı dərhal aktivləşdirməyi xahiş edə bilər
+self.addEventListener('message', (e) => {
+  if (e.data === 'skipWaiting') self.skipWaiting();
 });
