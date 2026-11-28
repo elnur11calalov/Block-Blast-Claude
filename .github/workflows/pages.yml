@@ -2,7 +2,7 @@ name: Veb versiya (GitHub Pages)
 
 on:
   push:
-    branches: [main]
+    branches: [main, ccr-4c1caea0-k9wrh2]
     paths: ['www/**', '.github/workflows/pages.yml']
   workflow_dispatch:
 

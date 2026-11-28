@@ -1,5 +1,5 @@
 // Service Worker — oyunu tam oflayn işlədir
-const CACHE = 'prizma-v1.3.0';
+const CACHE = 'prizma-v1.3.1';
 const ASSETS = [
   './',
   'index.html',
@@ -57,21 +57,18 @@ self.addEventListener('activate', (e) => {
   );
 });
 
-// Əvvəlcə keş, arxa planda yenilə (stale-while-revalidate)
+// Əvvəlcə şəbəkə (həmişə ən yeni versiya), oflayn olanda keş (network-first)
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
   e.respondWith(
     caches.open(CACHE).then((cache) =>
-      cache.match(req, { ignoreSearch: true }).then((hit) => {
-        const net = fetch(req)
-          .then((res) => {
-            if (res && res.ok) cache.put(req, res.clone());
-            return res;
-          })
-          .catch(() => hit);
-        return hit || net;
-      })
+      fetch(req)
+        .then((res) => {
+          if (res && res.ok) cache.put(req, res.clone());
+          return res;
+        })
+        .catch(() => cache.match(req, { ignoreSearch: true }))
     )
   );
 });
