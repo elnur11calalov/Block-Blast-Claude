@@ -96,16 +96,47 @@ base64 -w0 prizma-upload.jks
 [Google Cloud Console](https://console.cloud.google.com/apis/credentials?project=block-puzzle-claude) → Credentials:
 
 * **Android key** → Application restrictions: *Android apps* → paket adı + SHA-1
-* **Browser key** (veb) → *Websites* → `https://elnur11calalov.github.io/*`, `http://localhost/*`
+* **Browser key** (veb **və Android tətbiqinin içindəki oyun**) → *Websites*:
+  `https://localhost/*` (**vacib:** Android tətbiqi daxildə `https://localhost`-dan işləyir),
+  `http://localhost/*`, `https://elnur11calalov.github.io/*`
+* Browser key → *API restrictions*: ən azı **Identity Toolkit API**, **Token Service API** və **Cloud Firestore API** seçilməlidir.
+
+> Bu məhdudiyyəti qoyub `https://localhost/*`-u əlavə etməsəniz, Android-də giriş
+> `auth/requests-from-referer-https://localhost-are-blocked.` xətası ilə alınmaz.
 
 ## Problemlərin həlli
 
-| Simptom | Səbəb / həll |
-|---|---|
-| "Giriş bu versiyada hələ aktiv deyil" | APK saxta konfiqurasiya ilə yığılıb → `GOOGLE_SERVICES_JSON_BASE64` secret-ini əlavə et |
-| Android: `DEVELOPER_ERROR` / kod 10 / giriş pəncərəsi dərhal bağlanır | APK-nın SHA-1-i Firebase-də yoxdur və ya `google-services.json` köhnədir (3-cü və 4-cü addım) |
-| Veb: `auth/unauthorized-domain` | 1.3: domeni Authorized domains-ə əlavə et |
-| "Sinxron xətası" | Firestore yaradılmayıb və ya qaydalar dərc olunmayıb (2-ci addım) |
+Giriş alınmayanda tətbiq **"Giriş alınmadı"** pəncərəsində dəqiq **xəta kodunu**, hansı
+**mərhələdə** baş verdiyini və **nə etməli** olduğunu göstərir. **Kopyala** düyməsi texniki
+məlumatı panoya köçürür. Son xəta Profil ekranında da qalır ("Son giriş xətası").
+
+Android-də Credential Manager uğursuz olarsa, tətbiq avtomatik **klassik Google Sign-In** ilə
+ikinci dəfə cəhd edir. Hər iki cəhdin kodu pəncərədə görünür.
+
+### Logcat (kompüterdə, USB ilə)
+
+```bash
+adb logcat | grep -iE "PrizmaAuth|FirebaseAuthentication|GoogleAuth|Credential"
+```
+
+`[PrizmaAuth] {"kind":...,"stage":...,"code":...,"message":...}` sətri tətbiqin gördüyü xətadır;
+`Capacitor/FirebaseAuthentication` sətirləri Android tərəfindəki orijinal istisnadır (exception).
+
+### Kodlar
+
+| Kod | Mərhələ | Səbəb / həll |
+|---|---|---|
+| `DEVELOPER_ERROR (10)`, `DEVELOPER_CONSOLE_NOT_SET_UP [28444]`, `ACCOUNT_REAUTH_FAILED [16]`, `SIGN_IN_FAILED (12500)` | Android | APK-nı imzalayan açarın SHA-1/SHA-256-sı Firebase-dəki Android tətbiqində yoxdur, `google-services.json` köhnədir, və ya Google Cloud → **OAuth consent screen** "Testing" rejimindədir və hesabınız **Test users** siyahısında deyil (ya əlavə edin, ya **Publish app**) |
+| `NO_CREDENTIAL`, `NO_AUTH_ACCOUNTS [28434]` | Android | Cihazda Google hesabı yoxdur |
+| `PLAY_SERVICES` | Android | Google Play Services yoxdur/köhnədir |
+| `MISSING_WEB_CLIENT_ID` | Android | `google-services.json`-da `client_type: 3` yoxdur → Google girişini aktiv edib faylı yenidən yükləyin |
+| `auth/requests-from-referer-…-are-blocked.`, `auth/api-key-…` | Firebase | API açarı məhdudiyyəti: yuxarıdakı 7-ci addım (`https://localhost/*`) |
+| `auth/operation-not-allowed` | Firebase | Authentication → Sign-in method → Google aktiv deyil |
+| `auth/invalid-credential` | Firebase | Google tokeni başqa layihənin OAuth client-i üçündür → `google-services.json` bu layihədən olmalıdır |
+| `firestore/permission-denied` | Firestore | Qaydalar dərc olunmayıb (2.4) |
+| `firestore/not-found` | Firestore | Firestore Database yaradılmayıb (2-ci addım) |
+| "Giriş bu versiyada hələ aktiv deyil" | — | APK saxta konfiqurasiya ilə yığılıb → `GOOGLE_SERVICES_JSON_BASE64` secret-i |
+| Veb: `auth/unauthorized-domain` | Firebase | 1.3: domeni Authorized domains-ə əlavə edin |
 
 ## Lokal test (emulyator)
 

@@ -1,23 +1,44 @@
 // Giriş xidməti: Google ilə giriş (native plagin və ya veb popup), çıxış, hesabın silinməsi.
 // Qonaq rejimi üçün Firebase heç vaxt yüklənmir.
 import { loadFirebase, isNative, nativePlugin } from './firebase.js';
+import { describeAuthError } from '../auth-errors.js';
+import { storage } from '../storage.js';
+import { VERSION } from '../config.js';
 
 const REDIRECT_FLAG = 'prizma.authRedirect';
+const DIAG_KEY = 'prizma.authDiag';
 
+// Giriş xətası: dəqiq mərhələ, kod, mesaj və məsləhət (auth-errors.js)
 export class AuthError extends Error {
-  constructor(kind, cause) {
-    super(kind);
-    this.kind = kind; // 'cancelled' | 'network' | 'unavailable' | 'failed'
+  constructor(diag, cause) {
+    const d = typeof diag === 'string' ? { kind: diag, stage: 'app', code: diag.toUpperCase(), message: '', hint: 'unknown' } : diag;
+    super(`${d.stage}: ${d.code}`);
+    this.kind = d.kind; // 'cancelled' | 'network' | 'unavailable' | 'failed'
+    this.diag = d;
     this.cause = cause;
   }
 }
 
-function classify(e) {
-  const code = String((e && (e.code || e.errorMessage || e.message)) || '').toLowerCase();
-  if (/cancel|closed-by-user|popup-closed|12501|user.?denied|aborted/.test(code)) return new AuthError('cancelled', e);
-  if (/network|offline|unavailable|timeout|failed to fetch/.test(code)) return new AuthError('network', e);
-  if (/developer|10:|api.?not.?available|operation-not-supported|not.?implemented|default_web_client_id/.test(code)) return new AuthError('unavailable', e);
-  return new AuthError('failed', e);
+function fail(raw, stage) {
+  if (raw instanceof AuthError) return raw;
+  return new AuthError(describeAuthError(raw, stage), raw);
+}
+
+// Son xətanı yadda saxla və loga yaz (Android: adb logcat-da "PrizmaAuth" ilə görünür)
+export function recordAuthError(err) {
+  const d = err && err.diag;
+  if (!d || d.kind === 'cancelled') return;
+  const entry = { ...d, time: new Date().toISOString(), app: VERSION, platform: isNative() ? 'android/ios' : 'web' };
+  console.error('[PrizmaAuth] ' + JSON.stringify(entry));
+  storage.set(DIAG_KEY, entry);
+}
+
+export function lastAuthError() {
+  return storage.get(DIAG_KEY);
+}
+
+export function clearAuthError() {
+  storage.remove(DIAG_KEY);
 }
 
 function toAccount(u) {
@@ -83,22 +104,47 @@ class AuthService {
     return this.user;
   }
 
+  // Android: Google ID tokenini al. Əvvəl Credential Manager, alınmasa — klassik Google Sign-In.
+  async _nativeGoogleIdToken() {
+    const FA = nativePlugin('FirebaseAuthentication');
+    if (!FA) throw new AuthError({ kind: 'unavailable', stage: 'native', code: 'PLUGIN_UNAVAILABLE', message: 'FirebaseAuthentication plugin not found', hint: 'unknown' });
+    let res;
+    try {
+      res = await FA.signInWithGoogle();
+    } catch (e1) {
+      const first = fail(e1, 'native');
+      if (first.kind === 'cancelled') throw first;
+      console.warn('[PrizmaAuth] Credential Manager alınmadı, klassik Google Sign-In yoxlanılır: ' + first.diag.code + ' · ' + first.diag.message);
+      try {
+        res = await FA.signInWithGoogle({ useCredentialManager: false });
+      } catch (e2) {
+        const second = fail(e2, 'native-legacy');
+        second.diag.prev = first.diag;
+        throw second;
+      }
+    }
+    const idToken = res && res.credential && res.credential.idToken;
+    if (!idToken) throw new AuthError({ kind: 'failed', stage: 'native', code: 'NO_ID_TOKEN', message: 'Plugin returned no idToken: ' + JSON.stringify(Object.keys((res && res.credential) || {})), hint: 'config' });
+    return idToken;
+  }
+
   async signInWithGoogle() {
     let fbx;
     try {
       fbx = await loadFirebase();
     } catch (e) {
-      throw new AuthError('unavailable', e);
+      throw new AuthError({ kind: 'unavailable', stage: 'init', code: 'FIREBASE_LOAD_FAILED', message: String(e && e.message), hint: 'unknown' }, e);
     }
     const { fb, auth } = fbx;
     try {
       if (isNative()) {
-        const FA = nativePlugin('FirebaseAuthentication');
-        if (!FA) throw new AuthError('unavailable');
-        const res = await FA.signInWithGoogle();
-        const idToken = res && res.credential && res.credential.idToken;
-        if (!idToken) throw new AuthError('failed');
-        const r = await fb.signInWithCredential(auth, fb.GoogleAuthProvider.credential(idToken));
+        const idToken = await this._nativeGoogleIdToken();
+        let r;
+        try {
+          r = await fb.signInWithCredential(auth, fb.GoogleAuthProvider.credential(idToken));
+        } catch (e) {
+          throw fail(e, 'firebase');
+        }
         return this._signedIn(fb, auth, r.user);
       }
       const provider = new fb.GoogleAuthProvider();
@@ -120,7 +166,7 @@ class AuthService {
         throw e;
       }
     } catch (e) {
-      throw e instanceof AuthError ? e : classify(e);
+      throw fail(e, 'firebase');
     }
   }
 
@@ -139,13 +185,10 @@ class AuthService {
   async reauthenticate() {
     const { fb, auth } = await loadFirebase();
     const u = auth.currentUser;
-    if (!u) throw new AuthError('failed');
+    if (!u) throw new AuthError({ kind: 'failed', stage: 'firebase', code: 'NO_CURRENT_USER', message: '', hint: 'unknown' });
     try {
       if (isNative()) {
-        const FA = nativePlugin('FirebaseAuthentication');
-        const res = await FA.signInWithGoogle();
-        const idToken = res && res.credential && res.credential.idToken;
-        if (!idToken) throw new AuthError('failed');
+        const idToken = await this._nativeGoogleIdToken();
         await fb.reauthenticateWithCredential(u, fb.GoogleAuthProvider.credential(idToken));
       } else {
         const provider = new fb.GoogleAuthProvider();
@@ -153,7 +196,7 @@ class AuthService {
         await fb.reauthenticateWithPopup(u, provider);
       }
     } catch (e) {
-      throw e instanceof AuthError ? e : classify(e);
+      throw fail(e, 'firebase');
     }
   }
 
@@ -164,7 +207,7 @@ class AuthService {
     try {
       await fb.deleteUser(u);
     } catch (e) {
-      throw classify(e);
+      throw fail(e, 'firebase');
     }
     if (isNative()) {
       const FA = nativePlugin('FirebaseAuthentication');

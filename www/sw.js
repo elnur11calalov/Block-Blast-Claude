@@ -1,5 +1,5 @@
 // Service Worker — oyunu tam oflayn işlədir
-const CACHE = 'prizma-v1.1.0';
+const CACHE = 'prizma-v1.1.1';
 const ASSETS = [
   './',
   'index.html',
@@ -22,6 +22,7 @@ const ASSETS = [
   'js/dom.js',
   'js/ui-profile.js',
   'js/names.js',
+  'js/auth-errors.js',
   'js/sync-merge.js',
   'js/profile-model.js',
   'js/firebase-config.js',

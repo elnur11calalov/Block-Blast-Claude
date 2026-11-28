@@ -5,7 +5,9 @@ import { progress } from './progress.js';
 import { audio } from './audio.js';
 import { haptics } from './haptics.js';
 import { cloud } from './services/cloud-sync.js';
-import { AuthError } from './services/auth.js';
+import { AuthError, recordAuthError, lastAuthError, clearAuthError } from './services/auth.js';
+import { describeAuthError, diagText } from './auth-errors.js';
+import { VERSION } from './config.js';
 import { validateName, NAME_MAX } from './names.js';
 import { $, el, tap, esc } from './dom.js';
 
@@ -110,6 +112,7 @@ const methods = {
                <button class="btn ghost" data-act="signout">${ICON.home}<span>${t('signOut')}</span></button>`
         }
       </div>
+      ${this._lastErrorRow(guest || expired)}
       <div class="pf-stats">
         <div class="st"><span>${t('st_best')}</span><b>${fmt(progress.best)}</b></div>
         <div class="st"><span>${t('st_games')}</span><b>${fmt(st.games)}</b></div>
@@ -119,6 +122,8 @@ const methods = {
       <button class="btn secondary" data-act="stats">${ICON.stats}<span>${t('allStats')}</span></button>
       ${guest ? '' : `<button class="btn danger-ghost" data-act="delete">${ICON.trash}<span>${t('deleteAccount')}</span></button>`}
     `;
+    const le = $('.dg-last', body);
+    if (le) tap(le, () => this.openAuthError(lastAuthError()));
     tap($('.pf-avatar', body), () => this.openAvatarPicker());
     tap($('.pf-name', body), () => this.openNameEdit());
     body.querySelectorAll('[data-act]').forEach((b) =>
@@ -198,6 +203,7 @@ const methods = {
     try {
       const r = await cloud.signIn();
       if (r) {
+        clearAuthError();
         audio.reward();
         haptics.success();
         this.toast(t('welcome', { name: esc(progress.name || '') }), 'check');
@@ -205,11 +211,7 @@ const methods = {
         this._renderProfile();
       }
     } catch (e) {
-      const kind = e instanceof AuthError ? e.kind : 'failed';
-      if (kind !== 'cancelled') {
-        console.warn('signin', e && (e.cause || e));
-        this.toast(kind === 'network' ? t('netError') : kind === 'unavailable' ? t('signInUnavailable') : t('signInError'));
-      }
+      this._showAuthFailure(e, t('dg_title'));
     } finally {
       this._signingIn = false;
       if (btn) btn.classList.remove('busy');
@@ -252,15 +254,73 @@ const methods = {
               await cloud.deleteAccount();
               this._afterSignOut(t('deleted'));
             } catch (e) {
-              const kind = e instanceof AuthError ? e.kind : 'failed';
-              if (kind === 'cancelled') return;
-              console.warn('delete', e && (e.cause || e));
-              this.toast(kind === 'network' ? t('netError') : t('deleteFailed'));
+              this._showAuthFailure(e, t('deleteFailed'));
             }
           }),
         240
       )
     );
+  },
+
+  // ─── Giriş xətası: dəqiq kod + nə etməli ───
+  _showAuthFailure(e, title) {
+    const err = e instanceof AuthError ? e : new AuthError(describeAuthError(e, 'app'), e);
+    recordAuthError(err);
+    const d = err.diag;
+    if (d.kind === 'cancelled') return;
+    if (d.kind === 'network') {
+      this.toast(`${t('netError')} · ${esc(d.code)}`);
+      return;
+    }
+    this.openAuthError({ ...d, time: new Date().toISOString(), app: VERSION }, title);
+  },
+
+  _lastErrorRow(show) {
+    const d = show ? lastAuthError() : null;
+    if (!d || !d.code) return '';
+    return `<button class="dg-last">${ICON.close}<span>${t('dg_last')}</span><code>${esc(d.code)}</code></button>`;
+  },
+
+  openAuthError(d, title = t('dg_title')) {
+    if (!d) return;
+    const stageKey = { native: 'native', 'native-legacy': 'legacy', firebase: 'firebase', firestore: 'firestore', init: 'init' }[d.stage] || 'app';
+    const hintKey = 'dgh_' + (['config', 'apikey', 'provider', 'nocred', 'play', 'firestore', 'rules', 'network'].includes(d.hint) ? d.hint : 'unknown');
+    const text = diagText(d, { time: d.time || new Date().toISOString(), app: d.app || VERSION, ua: navigator.userAgent.slice(0, 160) });
+    const body = el(`<div class="dg">
+      <div class="dg-code"><span>${t('dg_code')}</span><b>${esc(d.code)}</b></div>
+      <div class="dg-stage">${t('dg_stage')}: <b>${t('dgs_' + stageKey)}</b></div>
+      ${d.prev ? `<div class="dg-stage">↳ ${t('dgs_native')}: <b>${esc(d.prev.code)}</b></div>` : ''}
+      <div class="dg-hint"><b>${t('dg_whatToDo')}</b><p>${t(hintKey)}</p></div>
+      <details class="dg-tech" open><summary>${t('dg_details')}</summary><pre>${esc(text)}</pre></details>
+    </div>`);
+    const copy = async () => {
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+        } catch {
+          /* dəstəklənmir */
+        }
+        ta.remove();
+      }
+      this.toast(t('dg_copied'), 'check');
+      return false;
+    };
+    this.modal({
+      title,
+      body,
+      cls: 'auth-error-modal',
+      buttons: [
+        { label: t('dg_retry'), cls: 'primary', icon: 'restart', onClick: () => (setTimeout(() => this.doSignIn(), 250), true) },
+        { label: t('dg_copy'), cls: 'secondary', onClick: copy },
+        { label: t('close'), cls: 'ghost' },
+      ],
+    });
   },
 
   // ─── Qonaq ↔ hesab toqquşması ───

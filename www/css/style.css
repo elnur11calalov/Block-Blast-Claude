@@ -2108,3 +2108,102 @@ svg {
   color: #7fd3ff;
   background: rgba(127, 211, 255, 0.14);
 }
+
+/* Giriş xətası diaqnostikası */
+.dg {
+  text-align: left;
+}
+.dg-code {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: rgba(255, 80, 100, 0.12);
+  border: 1px solid rgba(255, 110, 130, 0.45);
+}
+.dg-code span {
+  font-size: 12px;
+  font-weight: 800;
+  opacity: 0.75;
+}
+.dg-code b {
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 16px;
+  font-weight: 800;
+  color: #ffb3bf;
+  word-break: break-word;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.dg-stage {
+  margin-top: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  opacity: 0.85;
+}
+.dg-hint {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.06);
+}
+.dg-hint b {
+  font-size: 14px;
+  font-weight: 900;
+  color: var(--gold1);
+}
+.dg-hint p {
+  margin: 4px 0 0;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+.dg-tech {
+  margin-top: 10px;
+  font-size: 13px;
+}
+.dg-tech summary {
+  font-weight: 800;
+  opacity: 0.75;
+  cursor: pointer;
+}
+.dg-tech pre {
+  margin: 6px 0 0;
+  padding: 10px;
+  max-height: 160px;
+  overflow: auto;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.35);
+  font: 600 11.5px/1.45 ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  white-space: pre-wrap;
+  word-break: break-word;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.dg-last {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin: -2px 0 12px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  font-size: 13px;
+  font-weight: 800;
+  text-align: left;
+  color: #ffb3bf;
+  background: rgba(255, 80, 100, 0.1);
+  border: 1px solid rgba(255, 110, 130, 0.35);
+}
+.dg-last svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.dg-last span {
+  flex: 1;
+}
+.dg-last code {
+  font: 700 12px ui-monospace, Menlo, Consolas, monospace;
+}

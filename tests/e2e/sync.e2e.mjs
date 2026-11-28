@@ -213,6 +213,82 @@ async function scenarioConflictChoices(b) {
   check(errs.length === 0, 'konsol xətası yoxdur' + (errs.length ? ': ' + errs.join(' | ') : ''));
 }
 
+// ── Giriş xətalarının diaqnostikası (Android axını, saxta plagin cavabları) ──
+async function deviceWithPlugin(b, name, pluginJs, opts = {}) {
+  const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, locale: 'az-AZ' });
+  await ctx.route(/googleusercontent\.com/, (r) => r.abort());
+  if (opts.firestoreDenied) {
+    await ctx.route(/127\.0\.0\.1:8080\/v1\/projects\/.*\/documents/, (r) =>
+      r.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ error: { code: 403, message: 'Missing or insufficient permissions.', status: 'PERMISSION_DENIED' } }) })
+    );
+  }
+  await ctx.addInitScript(`window.__calls = []; window.Capacitor = { isNativePlatform: () => true, Plugins: { FirebaseAuthentication: { ${pluginJs}, signOut: async () => {} } } };`);
+  const p = await ctx.newPage();
+  p.logs = [];
+  p.on('console', (m) => p.logs.push(m.type() + ' ' + m.text()));
+  await p.goto(APP_URL);
+  await p.waitForTimeout(1000);
+  await p.evaluate(() => window.__prizma.progress.setMeta('promptShown', true));
+  return p;
+}
+async function trySignIn(p) {
+  await p.click('#btnProfile', { force: true });
+  await p.waitForTimeout(400);
+  await p.click('.pf [data-act="signin"]', { force: true });
+  await p.waitForTimeout(2500);
+  return p.evaluate(() => ({
+    owner: window.__prizma.progress.owner,
+    modal: document.querySelector('.auth-error-modal') ? document.querySelector('.auth-error-modal .dg-code b').textContent : null,
+    stage: document.querySelector('.auth-error-modal .dg-stage b') ? document.querySelector('.auth-error-modal .dg-stage b').textContent : null,
+    hint: document.querySelector('.auth-error-modal .dg-hint p') ? document.querySelector('.auth-error-modal .dg-hint p').textContent : null,
+    tech: document.querySelector('.auth-error-modal pre') ? document.querySelector('.auth-error-modal pre').textContent : null,
+    calls: window.__calls,
+    stored: JSON.parse(localStorage.getItem('prizma.authDiag') || 'null'),
+  }));
+}
+
+async function scenarioDiagnostics(b) {
+  log('\n── Giriş xətaları: dəqiq kod, ehtiyat yol, diaqnostika ──');
+  const tok = JSON.stringify({ sub: 'u-diag-3', email: 'diag@example.com', email_verified: true, name: 'Diag' });
+  // 1) Credential Manager "[16]" verir → klassik Google Sign-In ilə uğurlu giriş
+  let p = await deviceWithPlugin(b, 'G1', `signInWithGoogle: async (o) => { window.__calls.push(o || {}); if (!o || o.useCredentialManager !== false) throw { message: '[16] Account reauth failed.' }; return { credential: { idToken: ${JSON.stringify(tok)} } }; }`);
+  let r = await trySignIn(p);
+  check(r.owner && !r.modal, `G1: Credential Manager uğursuz → klassik girişlə daxil oldu (owner=${!!r.owner})`);
+  check(r.calls.length === 2 && r.calls[1].useCredentialManager === false, 'G1: ikinci cəhd useCredentialManager:false ilə');
+  check(p.logs.some((l) => /Credential Manager alınmadı.*ACCOUNT_REAUTH_FAILED \[16\]/.test(l)), 'G1: ilk xəta loga yazıldı');
+  await p.context().close();
+
+  // 2) Hər iki yol uğursuz → pəncərədə dəqiq kod + ilk cəhdin kodu + məsləhət + logcat
+  p = await deviceWithPlugin(b, 'G2', `signInWithGoogle: async (o) => { window.__calls.push(o || {}); if (!o || o.useCredentialManager !== false) throw { message: '[28444] Developer console is not set up correctly.' }; throw { message: '10: ' }; }`);
+  r = await trySignIn(p);
+  check(r.modal === 'DEVELOPER_ERROR (10)', `G2: pəncərədə kod göstərildi (${r.modal})`);
+  check(/Klassik Google/.test(r.stage || ''), `G2: mərhələ göstərildi (${r.stage})`);
+  check(/SHA-1/.test(r.hint || ''), 'G2: SHA-1 məsləhəti göstərildi');
+  check(/first attempt: native · DEVELOPER_CONSOLE_NOT_SET_UP \[28444\]/.test(r.tech || ''), 'G2: texniki məlumatda ilk cəhd var');
+  check(p.logs.some((l) => /^error \[PrizmaAuth\] .*DEVELOPER_ERROR \(10\)/.test(l)), 'G2: [PrizmaAuth] logu (adb logcat-da görünəcək)');
+  check(r.stored && r.stored.code === 'DEVELOPER_ERROR (10)', 'G2: son xəta yadda saxlanıldı');
+  await p.evaluate(() => { while (window.__prizma.ui.hasModal()) window.__prizma.ui.closeModal(); });
+  await p.waitForTimeout(300);
+  await p.click('#btnProfile', { force: true });
+  await p.waitForTimeout(400);
+  const row = await p.evaluate(() => (document.querySelector('.pf .dg-last code') || {}).textContent);
+  check(row === 'DEVELOPER_ERROR (10)', `G2: profildə "Son giriş xətası" sətri (${row})`);
+  await p.context().close();
+
+  // 3) Google tokeni Firebase tərəfindən rədd edilir → mərhələ Firebase, auth/ kodu
+  p = await deviceWithPlugin(b, 'G3', `signInWithGoogle: async () => ({ credential: { idToken: 'not-a-valid-token' } })`);
+  r = await trySignIn(p);
+  check(/^auth\//.test(r.modal || '') && /Firebase/.test(r.stage || ''), `G3: Firebase xətası kodla (${r.modal})`);
+  await p.context().close();
+
+  // 4) Giriş uğurlu, Firestore icazə vermir → "qaydaları dərc edin" məsləhəti
+  p = await deviceWithPlugin(b, 'G4', `signInWithGoogle: async () => ({ credential: { idToken: ${JSON.stringify(tok)} } })`, { firestoreDenied: true });
+  r = await trySignIn(p);
+  check(r.modal === 'firestore/permission-denied' && /Rules/.test(r.hint || ''), `G4: Firestore qaydaları xətası (${r.modal})`);
+  check(!r.owner, 'G4: bulud oxunmadısa giriş geri alındı (qonaq qaldı)');
+  await p.context().close();
+}
+
 await new Promise((r) => server.listen(PORT, r));
 const browser = await chromium.launch();
 try {
@@ -220,6 +296,8 @@ try {
   await scenarioTwoDevices(browser);
   await clearEmulators();
   await scenarioConflictChoices(browser);
+  await clearEmulators();
+  await scenarioDiagnostics(browser);
 } catch (e) {
   fails++;
   console.error(e);

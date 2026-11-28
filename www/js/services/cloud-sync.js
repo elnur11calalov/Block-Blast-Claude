@@ -13,6 +13,7 @@ import { auth, AuthError } from './auth.js';
 import { progress } from '../progress.js';
 import { parseCloudDoc, aggregate, hasMeaningfulProgress, summary } from '../sync-merge.js';
 import { defaultNameFrom } from '../names.js';
+import { describeAuthError } from '../auth-errors.js';
 
 const PUSH_DELAY = 5000;
 const PULL_EVERY = 5 * 60 * 1000;
@@ -231,10 +232,10 @@ class CloudSync {
       const snap = await fb.getDoc(fb.doc(db, 'users', acc.uid));
       cloud = snap.exists() ? parseCloudDoc(snap.data()) : { epoch: 0, replicas: {} };
     } catch (e) {
-      // Bulud oxunmadan qərar vermək olmaz — girişi geri al
+      // Bulud oxunmadan qərar vermək olmaz — girişi geri al (dəqiq Firestore kodu ilə)
       await auth.signOut().catch(() => {});
       this._set('off');
-      throw new AuthError('network', e);
+      throw new AuthError(describeAuthError(e, 'firestore'), e);
     }
     const cloudAgg = aggregate(Object.values(cloud.replicas), cloud.epoch);
     const localAgg = progress.localSummary();
@@ -275,14 +276,18 @@ class CloudSync {
 
   // Hesabın və buluddakı bütün məlumatın silinməsi (GDPR / Google Play tələbi)
   async deleteAccount() {
-    if (!this.active) throw new AuthError('failed');
-    if (isOffline()) throw new AuthError('network');
+    if (!this.active) throw new AuthError({ kind: 'failed', stage: 'app', code: 'NOT_SIGNED_IN', message: '', hint: 'unknown' });
+    if (isOffline()) throw new AuthError({ kind: 'network', stage: 'app', code: 'OFFLINE', message: '', hint: 'network' });
     await auth.reauthenticate();
     const { fb, db } = await loadFirebase();
     const uid = progress.owner;
     clearTimeout(this._pushT);
     clearTimeout(this._retryT);
-    await fb.deleteDoc(fb.doc(db, 'users', uid));
+    try {
+      await fb.deleteDoc(fb.doc(db, 'users', uid));
+    } catch (e) {
+      throw new AuthError(describeAuthError(e, 'firestore'), e);
+    }
     // MƏRHƏLƏ 2: liderbord qeydləri də burada silinəcək
     await auth.deleteUser();
     progress.detachAccount();
